@@ -1,0 +1,84 @@
+# DocuAsk
+
+Upload a document, ask questions, get answers with the source passage. This file is the plan for turning the demo into a multi-user product with measured answer quality.
+
+**Domain:** document-heavy work, such as legal, customer support, HR, education and medical device guidance.
+**Roles it supports:** AI Engineer, GenAI Engineer, SE.
+
+## Where it stands
+
+- Documents live in memory (`backend/app/store.py`). They are lost on restart, and dropped when the server gets full.
+- No users. Anyone with a document's ID can ask about it.
+- Search (`backend/app/retrieval.py`) averages BM25 and cosine similarity over TF-IDF. There is no embedding model.
+- **The match score is relative.** Both scores are rescaled to 0-1 for every question, so the best passage gets close to 1 even when the document has no answer. Asked "What is the capital of Mongolia?" about this repo's own docs, it scored 1.0. A question the docs do answer scored 0.95. So it can't be used to decide when to refuse.
+- Answers come from a free LLM, or are quoted from the document if there is no key or the call fails. Keep that fallback.
+- The Groq model was changed because the old one was scheduled for shutdown. The new setting has only been tested with a fake client, not the real API. The Gemini and OpenRouter presets have not been checked.
+
+## Commands
+
+- Tests: `cd backend && pytest`
+- Smoke test: `python scripts/smoke.py <url>` (add `--fill` to push the memory limits)
+- Memory: `cd backend && python ../scripts/memory.py` (Linux only)
+- Frontend: `cd frontend && npm ci && npm run build`
+
+## Needed now
+
+**0. Back online.** The old demo is dead. Deploy with `render.yaml`. Done when `scripts/smoke.py` passes against the live URL and the README links to it.
+
+**1. Questions before changes.** Build the eval set and record how today's version scores.
+
+| Domain | Documents | Questions |
+|---|---|---|
+| Contracts | CUAD (CC BY 4.0): 510 contracts, with 41 kinds of clause already labelled | Written from the labels. A clause that isn't in the contract gives an unanswerable question |
+| Medical devices | Guidance pages on fda.gov (public domain unless a page says otherwise) | Written by hand |
+| Support | doc2dial (CC BY 3.0): 488 US government service pages with real help questions tied to passages | Taken from the set |
+
+About 60 answerable and 15 unanswerable questions per domain. Sriyansh checks every one by hand. Split into a part for tuning and a part that is only scored at the end. Report recall@5, MRR, and how often it answers when it should refuse, for each domain separately. With 60 questions, a score of 85% is uncertain by about 9 points either way, so print the interval and ignore small differences. Done when one command prints the baseline.
+
+**2. Postgres and private workspaces.**
+- Every visitor gets a guest workspace from a signed, HttpOnly cookie, so a recruiter can try it without signing up. Guest data is deleted after 24 hours.
+- Row-level security on every table, so a missing filter in the code still can't leak someone else's document. The app connects as its own database role. Neon's default role can bypass these rules, so test that the app's role can't.
+- Set the workspace inside each transaction (`set_config(..., true)`). A session setting leaks or disappears behind a connection pooler.
+- Store each chunk with its page number and position.
+- Limit uploads and questions per workspace.
+
+Done when tests prove workspace A can't read, search or delete B's data, including with the filter removed from the query.
+
+**3. Better search, one step at a time.** Embeddings in pgvector, then Postgres full-text search, then rank fusion of the two. Measure each step on the eval set and drop any that doesn't help. Keep the table of what was tried.
+- Use a small ONNX model on the server. Gemini's free tier may use what you send to improve Google's products, so visitors' documents must never go there.
+- The free server is slow and has 512 MB. Measure the model's memory first. Embed in a background job with a progress bar, and let it resume after a restart.
+- Start with exact vector search. A workspace has a few thousand chunks at most, and approximate indexes can miss results once the workspace filter is applied.
+
+**4. Answers that can be checked.** Every sentence cites a passage. The server checks that the passage was really retrieved, and refuses when the evidence is weak. Pick the refusal threshold on the tuning part only. Report citation correctness and refusal rate on the final part.
+
+**5. Quality gate.** CI runs the search eval on every push and fails if recall@5 drops by more than the noise. It makes no LLM calls: free quotas are far too small. Groq's free plan allowed 100 requests a day per model when checked on 23 December 2026, so answer-quality runs are recorded to a file, resume the next day, and are done by hand.
+
+## Later
+
+- Reranker, kept only if it beats step 3
+- Hostile files: instructions hidden inside documents, zip bombs, broken PDFs
+- Sign-in with GitHub or Google to keep documents longer than a day
+- Scanned PDFs
+- Load test
+
+## Free hosting
+
+| Part | Where | Watch out for |
+|---|---|---|
+| App | Render, one container | 512 MB, sleeps after 15 idle minutes, about a minute to wake |
+| Database | Neon, with pgvector | 1 GB per project |
+
+A Hugging Face Space is not free for this any more: Docker Spaces need a paid plan, and static Spaces with a build step need credits.
+
+## Rules
+
+- Reproduce a problem with a failing test before fixing it.
+- Every number in the README comes from a script in this repo that anyone can rerun. No estimates, no rounding up. Publish results that look bad too.
+- Do not call something production-ready in the README. Show the tests, limits and measurements instead.
+- No secrets in git, and never ask for one in the chat. Sriyansh types them into the dashboard himself.
+- Zero cost. Check a free tier's current limits before relying on it. Never add a card or a paid plan without asking.
+- One step at a time. Stop at the end of each one for review.
+
+## Working with Sriyansh
+
+He has to defend this code in interviews. After each step, explain what changed, why, and one alternative you rejected. Then ask him three questions an interviewer would ask, one at a time, and correct his answers honestly.

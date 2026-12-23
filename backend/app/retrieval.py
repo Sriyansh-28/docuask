@@ -20,6 +20,11 @@ import numpy as np
 from rank_bm25 import BM25Okapi
 from sklearn.feature_extraction.text import TfidfVectorizer
 
+# The dense matrix needs chunks x terms x 4 bytes, and FAISS keeps a copy. This
+# cap only bites when almost every word is different, as in logs or tables of
+# numbers. BM25 still sees every term.
+MAX_TERMS = 20_000
+
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
 
@@ -60,8 +65,9 @@ class DocumentIndex:
 
         self._bm25 = BM25Okapi([_tokenize(c) for c in chunks])
 
-        self._vectorizer = TfidfVectorizer()
-        dense = self._vectorizer.fit_transform(chunks).toarray().astype("float32")
+        # float32 from the start: building in float64 first doubled peak memory.
+        self._vectorizer = TfidfVectorizer(dtype=np.float32, max_features=MAX_TERMS)
+        dense = self._vectorizer.fit_transform(chunks).toarray()
         faiss.normalize_L2(dense)
         self._faiss = faiss.IndexFlatIP(dense.shape[1])
         self._faiss.add(dense)
@@ -70,7 +76,7 @@ class DocumentIndex:
         """Cosine similarity of the query against every chunk (0 if no terms)."""
         n = len(self.chunks)
         scores = np.zeros(n, dtype="float32")
-        vec = self._vectorizer.transform([query]).toarray().astype("float32")
+        vec = self._vectorizer.transform([query]).toarray()
         if float(np.linalg.norm(vec)) == 0.0:
             return scores  # no overlapping vocabulary
         faiss.normalize_L2(vec)

@@ -1,4 +1,4 @@
-# Build context hygiene for the root (Hugging Face) image.
+# Build context hygiene for the root (single-container) image.
 **/node_modules
 **/dist
 **/__pycache__

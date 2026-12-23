@@ -8,10 +8,12 @@ Retrieval and telemetry endpoints are added in later sessions.
 
 import logging
 import os
+import threading
 import time
 from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -27,12 +29,18 @@ logger = logging.getLogger("docuask")
 # exhaust memory. 10 MB comfortably covers real documents.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
-# Comma-separated list of allowed origins. Defaults cover the Vite dev server,
-# a locally served production build, and the DocuAsk Hugging Face Static Space
-# (the deployed frontend). Override in deployment via the CORS_ORIGINS env var.
+# The index grows with the amount of text, not the file size. At this limit the
+# whole app stays under the 512 MB that free hosts give (measured, see README).
+MAX_TEXT_CHARS = int(os.getenv("MAX_TEXT_CHARS", "600000"))
+
+# Building an index is the peak of memory use, so only one is built at a time.
+_index_lock = threading.Lock()
+
+# Comma-separated list of allowed origins. Defaults cover the Vite dev server
+# and a locally served production build. The deployed app serves the frontend
+# from the same origin, so it needs none. Override with CORS_ORIGINS.
 _DEFAULT_ORIGINS = (
-    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,"
-    "https://sri-28-docuask.static.hf.space"
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
 )
 ALLOWED_ORIGINS = [
     origin.strip()
@@ -85,7 +93,8 @@ async def create_document(
         if not _looks_like_pdf(file):
             raise HTTPException(status_code=415, detail="Only PDF files are supported.")
 
-        data = await file.read()
+        # Read one byte past the limit: enough to know it is too large.
+        data = await file.read(MAX_UPLOAD_BYTES + 1)
         if len(data) > MAX_UPLOAD_BYTES:
             raise HTTPException(
                 status_code=413,
@@ -95,7 +104,8 @@ async def create_document(
             raise HTTPException(status_code=400, detail="The uploaded file is empty.")
 
         try:
-            extracted = extract_pdf_text(data)
+            # Off the event loop: a long PDF must not block health checks.
+            extracted = await run_in_threadpool(extract_pdf_text, data, MAX_TEXT_CHARS)
         except DocumentError as exc:
             logger.warning("PDF parse failed for %r: %s", file.filename, exc)
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -113,6 +123,12 @@ async def create_document(
         raise HTTPException(
             status_code=400,
             detail="Provide a PDF file or some text to ingest.",
+        )
+
+    if len(extracted) > MAX_TEXT_CHARS:
+        raise HTTPException(
+            status_code=413,
+            detail=f"This document has too much text (max {MAX_TEXT_CHARS:,} characters).",
         )
 
     chunks = chunk_text(extracted)
@@ -164,13 +180,18 @@ def ask(req: AskRequest) -> dict[str, object]:
 
     doc = store.get(req.document_id)
     if doc is None:
-        raise HTTPException(status_code=404, detail="Document not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found. Only recent uploads are kept, so please upload it again.",
+        )
 
     # Build the index on first use and cache it on the document. Index
     # construction is one-off setup, so it is excluded from the measured
     # answer latency.
     if doc.index is None:
-        doc.index = DocumentIndex(doc.chunks)
+        with _index_lock:
+            if doc.index is None:  # another request may have just built it
+                doc.index = DocumentIndex(doc.chunks)
 
     start = time.perf_counter()
     hits = doc.index.search(question, k=3)

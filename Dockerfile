@@ -1,6 +1,6 @@
-# Single-image build for Hugging Face Spaces (Docker SDK).
+# Single-image build: one service, one URL. render.yaml deploys this.
 # Stage 1 builds the React frontend; stage 2 runs the FastAPI backend and
-# serves the built frontend from the same origin on port 7860.
+# serves the built frontend from the same origin.
 
 # ---- Stage 1: build the frontend ----
 FROM node:20-slim AS frontend
@@ -25,10 +25,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY --from=frontend /fe/dist ./static
 
-# HF Spaces expose port 7860. /tmp is writable regardless of the runtime user;
-# mount HF persistent storage and set DOCUASK_DB=/data/docuask.db to keep
-# telemetry across restarts.
+# Hosts pass the port to listen on as $PORT; 7860 is the local default. /tmp is
+# writable for any user but is cleared on restart, and so is the telemetry.
 ENV DOCUASK_DB=/tmp/docuask.db
 EXPOSE 7860
 
-CMD ["uvicorn", "app.server:root", "--host", "0.0.0.0", "--port", "7860"]
+CMD ["sh", "-c", "exec uvicorn app.server:root --host 0.0.0.0 --port ${PORT:-7860}"]

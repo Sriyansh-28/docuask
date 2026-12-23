@@ -119,16 +119,16 @@ Goal: live URL + green CI + a README a recruiter can skim.
 - README: one-paragraph description, screenshot/GIF of the chat + dashboard,
   live demo link, run instructions, tech stack.
 
-> Deployed as the single-image combined app (`Dockerfile` + `app/server.py`) on
-> **Railway** — one container serving the React frontend and the FastAPI API
-> under `/api` from one origin. (A Hugging Face Static Space + separate API is
-> also supported; see the README.)
+> Deployed as the single-image combined app (`Dockerfile` + `app/server.py`):
+> one container serving the React frontend and the FastAPI API under `/api` from
+> one origin. The first deployment was on Railway and has since gone offline. The
+> README has the current free setup.
 
 **Acceptance criteria**
 
 - [x] CI badge is green on the default branch.
 - [x] Live demo URL works end to end (upload → ask → feedback → dashboard) —
-      verified against https://docuask-production-c732.up.railway.app.
+      verified against the Railway deployment at the time.
 - [x] README has a screenshot and the live link.
 
 ## Guardrails

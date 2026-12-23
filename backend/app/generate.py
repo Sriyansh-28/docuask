@@ -28,7 +28,9 @@ logger = logging.getLogger("docuask")
 # Provider presets: (OpenAI-compatible base URL, default model). Pick one with
 # LLM_PROVIDER; override the pieces individually with LLM_BASE_URL / LLM_MODEL.
 _PRESETS = {
-    "groq": ("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+    # Groq scheduled llama-3.3-70b-versatile for shutdown on 16 August 2026 and
+    # names this model as a replacement. Check console.groq.com/docs/deprecations.
+    "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b"),
     "gemini": (
         "https://generativelanguage.googleapis.com/v1beta/openai/",
         "gemini-2.0-flash",
@@ -73,6 +75,11 @@ def status() -> dict[str, object]:
     }
 
 
+def _extra_body(model: str) -> dict[str, str]:
+    """Keep gpt-oss reasoning short, so the answer fits in the token budget."""
+    return {"reasoning_effort": "low"} if "gpt-oss" in model else {}
+
+
 def generate_answer(question: str, passages: list[str]) -> str | None:
     """Return a grounded answer from the passages, or None to fall back.
 
@@ -94,8 +101,10 @@ def generate_answer(question: str, passages: list[str]) -> str | None:
         client = OpenAI(api_key=os.environ["LLM_API_KEY"], base_url=_BASE_URL)
         response = client.chat.completions.create(
             model=_MODEL,
-            max_tokens=512,
+            # Reasoning models spend part of this budget before they answer.
+            max_tokens=1024,
             temperature=0.2,
+            extra_body=_extra_body(_MODEL),
             messages=[
                 {"role": "system", "content": _SYSTEM},
                 {"role": "user", "content": prompt},

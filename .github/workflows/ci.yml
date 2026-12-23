@@ -48,3 +48,23 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  container:
+    name: Container (512 MB, like the free host)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t docuask .
+
+      - name: Run it and use it
+        run: |
+          docker run --detach --name docuask --memory 512m --memory-swap 512m \
+            -e PORT=10000 -p 10000:10000 docuask
+          python3 scripts/smoke.py http://127.0.0.1:10000 --fill
+
+      - name: Logs
+        if: failure()
+        run: docker logs docuask

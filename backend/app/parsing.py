@@ -22,11 +22,13 @@ class DocumentError(Exception):
     """
 
 
-def extract_pdf_text(data: bytes) -> str:
+def extract_pdf_text(data: bytes, max_chars: int | None = None) -> str:
     """Extract text from PDF bytes, raising ``DocumentError`` on any failure.
 
     Handles the failure modes called out in the spec: unreadable/broken files,
     password-protected files, and PDFs with no selectable text (e.g. scans).
+    Stops at the first page that takes the text past ``max_chars``, so a small
+    file with a huge amount of text cannot use up the server's memory.
     """
     try:
         reader = PdfReader(io.BytesIO(data))
@@ -45,8 +47,14 @@ def extract_pdf_text(data: bytes) -> str:
                 "This PDF is password-protected. Remove the password and try again."
             )
 
+    pages: list[str] = []
+    total = 0
     try:
-        pages = [page.extract_text() or "" for page in reader.pages]
+        for page in reader.pages:
+            pages.append(page.extract_text() or "")
+            total += len(pages[-1])
+            if max_chars is not None and total > max_chars:
+                break
     except (PdfReadError, ValueError) as exc:
         raise DocumentError("The text of this PDF could not be extracted.") from exc
 
