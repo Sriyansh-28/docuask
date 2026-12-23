@@ -45,6 +45,7 @@ About 60 answerable and 15 unanswerable questions per domain. Sriyansh checks ev
 Done when tests prove workspace A can't read, search or delete B's data, including with the filter removed from the query.
 
 **3. Better search, one step at a time.** Embeddings in pgvector, then Postgres full-text search, then rank fusion of the two. Measure each step on the eval set and drop any that doesn't help. Keep the table of what was tried.
+- Sriyansh's older repo, https://github.com/Sriyansh-28/Hybrid-AI-System-for-Document-Q-A, already has rank fusion (`_reciprocal_rank_fusion` in `hybrid_ai_system/retriever.py`) and the scoring functions (`compute_mrr` and `compute_recall_at_k` in `hybrid_ai_system/utils.py`), with tests. Start from those. Don't bring over its embedding class: it needs PyTorch, which is too heavy for the free server.
 - Use a small ONNX model on the server. Gemini's free tier may use what you send to improve Google's products, so visitors' documents must never go there.
 - The free server is slow and has 512 MB. Measure the model's memory first. Embed in a background job with a progress bar, and let it resume after a restart.
 - Start with exact vector search. A workspace has a few thousand chunks at most, and approximate indexes can miss results once the workspace filter is applied.
