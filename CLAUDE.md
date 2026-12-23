@@ -33,7 +33,7 @@ Upload a document, ask questions, get answers with the source passage. This file
 | Medical devices | Guidance pages on fda.gov (public domain unless a page says otherwise) | Written by hand |
 | Support | doc2dial (CC BY 3.0): 488 US government service pages with real help questions tied to passages | Taken from the set |
 
-About 60 answerable and 15 unanswerable questions per domain. Sriyansh checks every one by hand. Split into a part for tuning and a part that is only scored at the end. Report recall@5, MRR, and how often it answers when it should refuse, for each domain separately. With 60 questions, a score of 85% is uncertain by about 9 points either way, so print the interval and ignore small differences. Done when one command prints the baseline.
+About 60 answerable and 15 unanswerable questions per domain. Mark each one as unchecked until Sriyansh has gone through it by hand, and say in the README how many he has checked. Split into a part for tuning and a part that is only scored at the end. Report recall@5, MRR, and how often it answers when it should refuse, for each domain separately. With 60 questions, a score of 85% is uncertain by about 9 points either way, so print the interval and ignore small differences. Done when one command prints the baseline.
 
 **2. Postgres and private workspaces.**
 - Every visitor gets a guest workspace from a signed, HttpOnly cookie, so a recruiter can try it without signing up. Guest data is deleted after 24 hours.
@@ -78,8 +78,8 @@ A Hugging Face Space is not free for this any more: Docker Spaces need a paid pl
 - Do not call something production-ready in the README. Show the tests, limits and measurements instead.
 - No secrets in git, and never ask for one in the chat. Sriyansh types them into the dashboard himself.
 - Zero cost. Check a free tier's current limits before relying on it. Never add a card or a paid plan without asking.
-- One step at a time. Stop at the end of each one for review.
+- One step at a time. Finish and check each one before starting the next.
 
 ## Working with Sriyansh
 
-He has to defend this code in interviews. After each step, explain what changed, why, and one alternative you rejected. Then ask him three questions an interviewer would ask, one at a time, and correct his answers honestly.
+He has to defend this code in interviews. After each step, write in `NOTES.md` what changed, why, one alternative you rejected, and three questions an interviewer would ask, with good answers. Keep `NOTES.md` out of git.
