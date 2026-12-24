@@ -8,10 +8,18 @@ run through pypdf. Anything we cannot turn into usable text raises
 
 from __future__ import annotations
 
-import io
+import re
+import unicodedata
+from typing import BinaryIO
 
 from pypdf import PdfReader
-from pypdf.errors import PdfReadError
+
+# Words in any script. Two things a plain \w+ gets wrong:
+# - Hindi, Punjabi, Arabic and others write vowels as marks, which \w leaves out.
+# - Chinese and Japanese have no spaces, so there every character is a word.
+_MARKS = "".join(c for c in map(chr, range(0x300, 0x1200)) if unicodedata.category(c)[0] == "M")
+_NO_SPACES = "\u3040-\u30ff\u3400-\u9fff"
+_TOKEN_RE = re.compile(f"[{_NO_SPACES}]|(?:[^\\W_{_NO_SPACES}]|[{_MARKS}])+")
 
 
 class DocumentError(Exception):
@@ -22,17 +30,28 @@ class DocumentError(Exception):
     """
 
 
-def extract_pdf_text(data: bytes, max_chars: int | None = None) -> str:
-    """Extract text from PDF bytes, raising ``DocumentError`` on any failure.
+def tokenize(text: str) -> list[str]:
+    """The words of a text, in lower case. Both halves of the search use this."""
+    return _TOKEN_RE.findall(text.lower())
+
+
+def has_words(text: str) -> bool:
+    return _TOKEN_RE.search(text) is not None
+
+
+def extract_pdf_text(file: BinaryIO, max_chars: int | None = None) -> str:
+    """Extract text from a PDF, raising ``DocumentError`` on any failure.
 
     Handles the failure modes called out in the spec: unreadable/broken files,
     password-protected files, and PDFs with no selectable text (e.g. scans).
     Stops at the first page that takes the text past ``max_chars``, so a small
     file with a huge amount of text cannot use up the server's memory.
+
+    A damaged PDF can make pypdf raise almost any exception, so all are caught.
     """
     try:
-        reader = PdfReader(io.BytesIO(data))
-    except (PdfReadError, OSError, ValueError) as exc:
+        reader = PdfReader(file)
+    except Exception as exc:
         raise DocumentError("This file could not be read as a PDF.") from exc
 
     if reader.is_encrypted:
@@ -40,7 +59,7 @@ def extract_pdf_text(data: bytes, max_chars: int | None = None) -> str:
         # pypdf returns 0 when the password does not unlock the file.
         try:
             unlocked = reader.decrypt("") != 0
-        except (NotImplementedError, PdfReadError):
+        except Exception:
             unlocked = False
         if not unlocked:
             raise DocumentError(
@@ -55,13 +74,13 @@ def extract_pdf_text(data: bytes, max_chars: int | None = None) -> str:
             total += len(pages[-1])
             if max_chars is not None and total > max_chars:
                 break
-    except (PdfReadError, ValueError) as exc:
+    except Exception as exc:
         raise DocumentError("The text of this PDF could not be extracted.") from exc
 
     text = "\n".join(pages).strip()
-    if not text:
+    if not has_words(text):
         raise DocumentError(
-            "No selectable text was found in this PDF. It may be a scanned image."
+            "No readable text was found in this PDF. It may be a scanned image."
         )
     return text
 

@@ -16,7 +16,7 @@ import sqlite3
 import statistics
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 _DEFAULT_PATH = os.getenv("DOCUASK_DB", "docuask.db")
 _lock = threading.Lock()
@@ -63,7 +63,7 @@ def configure(path: str) -> sqlite3.Connection:
 def log_interaction(document_id: str, question: str, answer: str, latency_ms: int) -> str:
     """Persist one Q&A turn and return its generated interaction id."""
     interaction_id = uuid.uuid4().hex[:12]
-    created_at = datetime.now(timezone.utc).isoformat()
+    created_at = datetime.now(UTC).isoformat()
     with _lock:
         conn = get_conn()
         conn.execute(

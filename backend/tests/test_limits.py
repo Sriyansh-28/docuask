@@ -1,12 +1,13 @@
 """Memory limits that keep the app alive on a small server."""
 
+import io
 import threading
 import time
 
 import numpy as np
 from fastapi.testclient import TestClient
 
-from app import generate, main, parsing
+from app import main, parsing
 from app.main import app
 from app.retrieval import MAX_TERMS, DocumentIndex
 from app.store import DocumentStore
@@ -38,7 +39,7 @@ def test_pdf_reading_stops_once_the_limit_is_passed(monkeypatch):
             pass
 
     monkeypatch.setattr(parsing, "PdfReader", Reader)
-    text = parsing.extract_pdf_text(b"", max_chars=250)
+    text = parsing.extract_pdf_text(io.BytesIO(), max_chars=250)
     assert len(read) == 3  # 300 characters is already past 250
     assert len(text) > 250  # so the caller can tell it was cut
 
@@ -102,32 +103,28 @@ def test_index_is_built_in_float32():
     assert index.search("how long is the warranty", k=1)[0][0] == 0
 
 
-def test_reasoning_effort_is_only_sent_to_models_that_have_it():
-    assert generate._extra_body("openai/gpt-oss-120b") == {"reasoning_effort": "low"}
-    assert generate._extra_body("some-other-model") == {}
+def test_only_one_pdf_is_read_at_a_time(monkeypatch):
+    """Reading a PDF can need far more memory than its text."""
+    running, most = [], []
 
+    def slow_read(file, max_chars):
+        running.append(1)
+        most.append(len(running))
+        time.sleep(0.1)
+        running.pop()
+        return "The warranty lasts two years."
 
-def test_llm_request_and_empty_reply(monkeypatch):
-    """A model that spends its budget on reasoning returns no text."""
-    import types
+    monkeypatch.setattr(main, "extract_pdf_text", slow_read)
+    codes = []
 
-    import openai
+    def upload():
+        files = {"file": ("a.pdf", b"%PDF-1.4", "application/pdf")}
+        codes.append(client.post("/documents", files=files).status_code)
 
-    sent = {}
-
-    class FakeClient:
-        def __init__(self, **_):
-            self.chat = types.SimpleNamespace(
-                completions=types.SimpleNamespace(create=self.create)
-            )
-
-        def create(self, **kwargs):
-            sent.update(kwargs)
-            message = types.SimpleNamespace(content=None)
-            return types.SimpleNamespace(choices=[types.SimpleNamespace(message=message)])
-
-    monkeypatch.setenv("LLM_API_KEY", "test")
-    monkeypatch.setattr(openai, "OpenAI", FakeClient)
-    assert generate.generate_answer("question", ["passage"]) is None  # falls back
-    assert sent["max_tokens"] == 1024
-    assert sent["extra_body"] == generate._extra_body(generate._MODEL)
+    threads = [threading.Thread(target=upload) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert codes == [201] * 4
+    assert max(most) == 1

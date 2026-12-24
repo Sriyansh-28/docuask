@@ -11,10 +11,9 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 from pathlib import Path
 
-from smoke import LARGEST, ask, long_text, upload, wait_until_awake
+from smoke import LARGEST, ask, long_text, upload, upload_pdf, wait_until_awake
 
 BACKEND = Path(__file__).resolve().parents[1] / "backend"
 BASE = "http://127.0.0.1:7899"
@@ -31,7 +30,11 @@ def peak_mb(pid: int) -> int:
     raise RuntimeError("no VmHWM in /proc")
 
 
-def run(texts: list[str], together: bool) -> int:
+def as_pages(text: str) -> list[str]:
+    return [text[start : start + 3000] for start in range(0, len(text), 3000)]
+
+
+def run(texts: list[str], together: bool, pdf: bool = False) -> int:
     with tempfile.TemporaryDirectory() as folder:
         env = dict(os.environ, DOCUASK_DB=f"{folder}/test.db")
         env.pop("LLM_API_KEY", None)
@@ -45,7 +48,9 @@ def run(texts: list[str], together: bool) -> int:
             failures = []
 
             def use(text: str) -> None:
-                status, document = upload(BASE, text)
+                status, document = (
+                    upload_pdf(BASE, as_pages(text)) if pdf else upload(BASE, text)
+                )
                 if status == 201:
                     status, document = ask(BASE, document["document_id"], text[5000:5060])
                 # With several at once, an early document may already be dropped.
@@ -68,19 +73,22 @@ def run(texts: list[str], together: bool) -> int:
 
 
 def main() -> None:
+    eight = [long_text(LARGEST, seed) for seed in range(8)]
+    # Line breaks in a PDF count as characters too, so leave a little room.
+    eight_pdfs = [text[: LARGEST - 10_000] for text in eight]
     cases = [
-        ("Nothing uploaded", [], False),
-        ("One document, 100,000 characters", [long_text(100_000)], False),
-        ("One document at the limit, 600,000 characters", [long_text(LARGEST)], False),
-        ("Same size, every word different", [every_word_different(LARGEST)], False),
-        ("Eight at the limit, one after another",
-         [long_text(LARGEST, seed) for seed in range(8)], False),
-        ("Eight at the limit, all at once",
-         [long_text(LARGEST, seed) for seed in range(8)], True),
+        ("Nothing uploaded", [], False, False),
+        ("One document, 100,000 characters", [long_text(100_000)], False, False),
+        ("One document at the limit, 600,000 characters", eight[:1], False, False),
+        ("Same size, every word different", [every_word_different(LARGEST)], False, False),
+        ("Same size, as a 200-page PDF", eight_pdfs[:1], False, True),
+        ("Eight at the limit, one after another", eight, False, False),
+        ("Eight at the limit, all at once", eight, True, False),
+        ("Eight PDFs at the limit, all at once", eight_pdfs, True, True),
     ]
     print("| Case | Peak memory |\n|---|---|")
-    for label, texts, together in cases:
-        print(f"| {label} | {run(texts, together)} MB |", flush=True)
+    for label, texts, together, pdf in cases:
+        print(f"| {label} | {run(texts, together, pdf)} MB |", flush=True)
 
 
 if __name__ == "__main__":
