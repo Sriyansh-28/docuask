@@ -16,13 +16,15 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from .main import app as api_app
+from .main import lifespan
 
 _STATIC_DIR = os.getenv(
     "STATIC_DIR",
     os.path.join(os.path.dirname(os.path.dirname(__file__)), "static"),
 )
 
-root = FastAPI(title="DocuAsk")
+# FastAPI doesn't run the startup code of an app that is mounted in another.
+root = FastAPI(title="DocuAsk", lifespan=lifespan)
 root.mount("/api", api_app)
 
 # Mounted last so the API prefix wins; guarded so importing this module without

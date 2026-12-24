@@ -7,8 +7,9 @@ Upload a document, ask questions, get answers with the source passage. This file
 
 ## Where it stands
 
-- Documents live in memory (`backend/app/store.py`). They are lost on restart, and dropped when the server gets full.
-- No users. Anyone with a document's ID can ask about it.
+- Documents live in Postgres, in a guest workspace that lasts 24 hours. Row-level security keeps visitors apart (`backend/app/migrations/001_workspaces.sql`). There are no accounts.
+- Search indexes are built in memory and cached (`backend/app/store.py`). The cache knows nothing about visitors, so ask the database whose document it is before using it.
+- It has never run on Neon or Render, only on local Postgres and in CI.
 - Search (`backend/app/retrieval.py`) averages BM25 and cosine similarity over TF-IDF. There is no embedding model.
 - **The match score is relative.** Both scores are rescaled to 0-1 for every question, so the best passage gets close to 1 even when the document has no answer. Asked "What is the capital of Mongolia?" about this repo's own docs, it scored 1.0. A question the docs do answer scored 0.95. So it can't be used to decide when to refuse. `python eval/score.py` measures how badly it separates the two.
 - Answers come from a free LLM, or are quoted from the document if there is no key or the call fails. Keep that fallback.
@@ -17,11 +18,13 @@ Upload a document, ask questions, get answers with the source passage. This file
 ## Commands
 
 - Install: `pip install -r backend/requirements-dev.txt` (Python 3.12)
-- Tests: `cd backend && pytest`
+- Run it: `python scripts/dev.py` (brings its own Postgres), and `cd frontend && npm run dev`
+- Tests: `cd backend && pytest` (starts its own Postgres unless `TEST_DATABASE_URL` is set)
+- Tables: `python -m app.migrate`. Add a new file in `backend/app/migrations/`, never change one that was applied.
 - Lint: `ruff check .` and `cd frontend && npm run lint`
 - Search quality: `python eval/score.py` (add `--readme` to update the table in the README)
 - Smoke test: `python scripts/smoke.py <url>` (add `--fill` to push the memory limits)
-- Memory: `cd backend && python ../scripts/memory.py` (Linux only)
+- Memory: `cd backend && python ../scripts/memory.py` (Linux only, needs `DATABASE_URL`)
 - Frontend: `cd frontend && npm ci && npm run build`
 
 ## Needed now
@@ -38,7 +41,7 @@ Upload a document, ask questions, get answers with the source passage. This file
 
 About 60 answerable and 15 unanswerable questions per domain. Mark each one as unchecked until Sriyansh has gone through it by hand, and say in the README how many he has checked. Split into a part for tuning and a part that is only scored at the end. Report recall@5, MRR, and how often it answers when it should refuse, for each domain separately. With 60 questions, a score of 85% is uncertain by about 9 points either way, so print the interval and ignore small differences. Done when one command prints the baseline.
 
-**2. Postgres and private workspaces.**
+**2. Postgres and private workspaces.** *Built. Not tried on Neon yet.*
 - Every visitor gets a guest workspace from a signed, HttpOnly cookie, so a recruiter can try it without signing up. Guest data is deleted after 24 hours.
 - Row-level security on every table, so a missing filter in the code still can't leak someone else's document. The app connects as its own database role. Neon's default role can bypass these rules, so test that the app's role can't.
 - Set the workspace inside each transaction (`set_config(..., true)`). A session setting leaks or disappears behind a connection pooler.

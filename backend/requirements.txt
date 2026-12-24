@@ -4,6 +4,8 @@ starlette==1.11.2
 uvicorn[standard]==0.58.0
 python-multipart==0.0.37
 pypdf==7.4.2
+psycopg[binary]==3.3.11
+psycopg-pool==3.3.4
 numpy==1.26.4
 scikit-learn==1.6.0
 rank-bm25==0.2.2

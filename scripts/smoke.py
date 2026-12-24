@@ -11,6 +11,7 @@ If the server has an LLM key, this also checks that the answers really come from
 the LLM. The app hides a failing LLM by quoting the document, so only this tells.
 """
 
+import http.cookiejar
 import json
 import random
 import sys
@@ -77,43 +78,57 @@ def make_pdf(pages: list[str]) -> bytes:
     ).encode("latin-1")
 
 
-def call(url: str, data: bytes | None = None, kind: str = "application/json", timeout: int = 90):
-    request = urllib.request.Request(url, data, {"Content-Type": kind})
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as reply:
-            return reply.status, reply.read()
-    except urllib.error.HTTPError as error:
-        return error.code, error.read()
+class Visitor:
+    """A browser: it keeps the cookie that opens its own workspace."""
 
+    def __init__(self, base: str) -> None:
+        self.base = base
+        jar = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+        self.opener = urllib.request.build_opener(jar)
 
-def upload(base: str, text: str):
-    form = urllib.parse.urlencode({"text": text}).encode()
-    status, body = call(f"{base}/api/documents", form, FORM)
-    return status, json.loads(body)
+    def call(
+        self,
+        path: str,
+        data: bytes | None = None,
+        kind: str = "application/json",
+        method: str | None = None,
+    ) -> tuple[int, bytes]:
+        request = urllib.request.Request(
+            self.base + path, data, {"Content-Type": kind}, method=method
+        )
+        try:
+            with self.opener.open(request, timeout=90) as reply:
+                return reply.status, reply.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read()
 
+    def upload(self, text: str):
+        form = urllib.parse.urlencode({"text": text}).encode()
+        status, body = self.call("/api/documents", form, FORM)
+        return status, json.loads(body)
 
-def upload_pdf(base: str, pages: list[str]):
-    edge = "docuask-smoke-test"
-    head = (
-        f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="smoke.pdf"\r\n'
-        "Content-Type: application/pdf\r\n\r\n"
-    )
-    form = head.encode() + make_pdf(pages) + f"\r\n--{edge}--\r\n".encode()
-    status, body = call(f"{base}/api/documents", form, f"multipart/form-data; boundary={edge}")
-    return status, json.loads(body)
+    def upload_pdf(self, pages: list[str]):
+        edge = "docuask-smoke-test"
+        head = (
+            f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="smoke.pdf"\r\n'
+            "Content-Type: application/pdf\r\n\r\n"
+        )
+        form = head.encode() + make_pdf(pages) + f"\r\n--{edge}--\r\n".encode()
+        kind = f"multipart/form-data; boundary={edge}"
+        status, body = self.call("/api/documents", form, kind)
+        return status, json.loads(body)
 
-
-def ask(base: str, document_id: str, question: str):
-    body = json.dumps({"document_id": document_id, "question": question}).encode()
-    status, reply = call(f"{base}/api/ask", body)
-    return status, json.loads(reply)
+    def ask(self, document_id: str, question: str):
+        body = json.dumps({"document_id": document_id, "question": question}).encode()
+        status, reply = self.call("/api/ask", body)
+        return status, json.loads(reply)
 
 
 def wait_until_awake(base: str, seconds: int = 180) -> dict:
     deadline = time.monotonic() + seconds
     while True:
         try:
-            status, body = call(f"{base}/api/health")
+            status, body = Visitor(base).call("/api/health")
             if status == 200:
                 return json.loads(body)
         except (OSError, ValueError):
@@ -134,7 +149,8 @@ def main() -> None:
     health = wait_until_awake(base)
     print(f"ok    awake, version {health['version']}, LLM answers {health['llm_enabled']}")
 
-    status, page = call(f"{base}/")
+    visitor = Visitor(base)
+    status, page = visitor.call("/")
     expect("the web page loads", status == 200 and b'id="root"' in page, status)
 
     facts = [
@@ -143,43 +159,60 @@ def main() -> None:
     ]
     question = "How long does the pump warranty last?"
     for kind, (status, document) in {
-        "pasted text": upload(base, " ".join(facts)),
-        "a PDF": upload_pdf(base, facts),
+        "pasted text": visitor.upload(" ".join(facts)),
+        "a PDF": visitor.upload_pdf(facts),
     }.items():
         expect(f"{kind} can be uploaded", status == 201, document)
-        status, answer = ask(base, document["document_id"], question)
+        status, answer = visitor.ask(document["document_id"], question)
         expect(f"{kind}: the answer comes back", status == 200 and "24" in answer["answer"], answer)
         expect(f"{kind}: the source is shown", "24 months" in answer["source_passage"], answer)
+    expect("a PDF: the page is shown", answer["first_page"] == 1, answer)
 
     if health["llm_enabled"]:
-        error = json.loads(call(f"{base}/api/health")[1])["llm_error"]
+        error = json.loads(visitor.call("/api/health")[1])["llm_error"]
         expect("the LLM wrote the answer", answer["generated"], error)
-        _, answer = ask(base, document["document_id"], "What is the capital of Mongolia?")
+        _, answer = visitor.ask(document["document_id"], "What is the capital of Mongolia?")
         made_up = "ulaanbaatar" in answer["answer"].lower()
         expect("the LLM sticks to the document", answer["generated"] and not made_up, answer)
 
-    status, reply = upload(base, "word " * (LARGEST // 5 + 1))
+    stranger = Visitor(base)
+    stranger.upload("Something else.")
+    status, reply = stranger.ask(document["document_id"], question)
+    expect("another visitor can't ask about it", status == 404, reply)
+    status, reply = stranger.call(f"/api/documents/{document['document_id']}", method="DELETE")
+    expect("another visitor can't delete it", status == 404, reply)
+
+    status, reply = visitor.upload("word " * (LARGEST // 5 + 1))
     expect("a document that is too long is refused", status == 413, reply)
     try:
-        status, reply = call(f"{base}/api/documents", b"x" * (12 * 1024 * 1024), FORM)
+        status, reply = visitor.call("/api/documents", b"x" * (12 * 1024 * 1024), FORM)
     except OSError as error:  # the server may hang up before taking it all
         status, reply = 413, error
     expect("a huge request is refused", status == 413, reply)
-    status, reply = ask(base, "missing", "Anything?")
+    status, reply = visitor.ask("missing", "Anything?")
     expect("an unknown document gives a clear error", status == 404, reply)
 
     if "--fill" in sys.argv:
         for number in range(6):
             text = long_text(LARGEST, seed=number)
-            status, document = upload(base, text)
+            other = Visitor(base)  # one workspace only has room for two of these
+            status, document = other.upload(text)
             expect(f"large document {number + 1} uploads", status == 201, document)
-            status, answer = ask(base, document["document_id"], text[5000:5060])
+            status, answer = other.ask(document["document_id"], text[5000:5060])
             expect(f"large document {number + 1} answers", status == 200, answer)
-        status, _ = call(f"{base}/api/health")
+            other.call(f"/api/documents/{document['document_id']}", method="DELETE")
+        status, _ = visitor.call("/api/health")
         expect("still healthy afterwards", status == 200, status)
 
-    status, stats = call(f"{base}/api/stats")
-    expect("questions are counted", status == 200, stats)
+    status, stats = visitor.call("/api/stats")
+    asked = json.loads(stats)["total_questions"]
+    own = 3 if health["llm_enabled"] else 2
+    expect("only your own questions are counted", asked == own, asked)
+
+    status, documents = visitor.call("/api/documents")
+    for document in json.loads(documents)["documents"]:
+        status, _ = visitor.call(f"/api/documents/{document['document_id']}", method="DELETE")
+        expect("a document can be deleted", status == 204, status)
 
 
 if __name__ == "__main__":

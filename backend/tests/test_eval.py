@@ -1,5 +1,7 @@
 """The eval set and its scorer (eval/). A wrong scorer is worse than none."""
 
+from types import SimpleNamespace
+
 import pytest
 
 import score
@@ -113,15 +115,9 @@ def test_a_refusal_is_not_an_answer(monkeypatch):
     monkeypatch.setattr(score, "load_documents", lambda domain: {"a": "Some words here."})
     assert [r.answered for r in score.run(asked)] == [True]
 
-    monkeypatch.setattr(score.TestClient, "post", lambda *a, **k: Refusal())
+    refusal = SimpleNamespace(text="The document does not say.", refused=True, score=0.0)
+    monkeypatch.setattr(score, "answer_question", lambda *_: refusal)
     assert [r.answered for r in score.run(asked)] == [False]
-
-
-class Refusal:
-    def raise_for_status(self): ...
-
-    def json(self):
-        return {"answer": "The document does not say.", "refused": True, "score": 0.0}
 
 
 # --- the README ---

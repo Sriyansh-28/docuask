@@ -1,5 +1,6 @@
 // "/api" works in local dev (Vite proxy) and in the single-container deploy.
-// Set VITE_API_URL at build time only if the API lives on another address.
+// Set VITE_API_URL at build time only if the API lives on another port of the
+// same site. On another site the browser would not send the workspace cookie.
 export const API_BASE = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
 
 /** Extract a human-readable message from a FastAPI error response. */
@@ -14,57 +15,52 @@ async function errorDetail(res) {
   return `Something went wrong (HTTP ${res.status}).`;
 }
 
+/** Call the API with the workspace cookie. Throws an Error the UI can show. */
+async function request(path, options) {
+  const res = await fetch(`${API_BASE}${path}`, { credentials: "include", ...options });
+  if (!res.ok) throw new Error(await errorDetail(res));
+  return res.status === 204 ? null : res.json();
+}
+
+function postJson(path, body) {
+  return request(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+function postDocument(field, value) {
+  const form = new FormData();
+  form.append(field, value);
+  return request("/documents", { method: "POST", body: form });
+}
+
 /** GET /health → returns the status string ("ok"). */
 export async function getHealth() {
-  const res = await fetch(`${API_BASE}/health`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json();
-  return data.status;
+  return (await request("/health")).status;
 }
 
 /** POST /documents with a PDF file. Resolves to the document payload. */
-export async function uploadFile(file) {
-  const form = new FormData();
-  form.append("file", file);
-  const res = await fetch(`${API_BASE}/documents`, { method: "POST", body: form });
-  if (!res.ok) throw new Error(await errorDetail(res));
-  return res.json();
-}
+export const uploadFile = (file) => postDocument("file", file);
 
 /** POST /documents with raw text. Resolves to the document payload. */
-export async function uploadText(text) {
-  const form = new FormData();
-  form.append("text", text);
-  const res = await fetch(`${API_BASE}/documents`, { method: "POST", body: form });
-  if (!res.ok) throw new Error(await errorDetail(res));
-  return res.json();
-}
+export const uploadText = (text) => postDocument("text", text);
+
+/** GET /documents → { documents: [...], expires_at } of this visitor. */
+export const getDocuments = () => request("/documents");
+
+/** DELETE /documents/{id}, with its questions and answers. */
+export const deleteDocument = (documentId) =>
+  request(`/documents/${documentId}`, { method: "DELETE" });
 
 /** POST /ask — resolves to { interaction_id, answer, source_passage, ... }. */
-export async function askQuestion(documentId, question) {
-  const res = await fetch(`${API_BASE}/ask`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ document_id: documentId, question }),
-  });
-  if (!res.ok) throw new Error(await errorDetail(res));
-  return res.json();
-}
+export const askQuestion = (documentId, question) =>
+  postJson("/ask", { document_id: documentId, question });
 
 /** POST /feedback — attach a 👍/👎 ("up" | "down") to an interaction. */
-export async function sendFeedback(interactionId, feedback) {
-  const res = await fetch(`${API_BASE}/feedback`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ interaction_id: interactionId, feedback }),
-  });
-  if (!res.ok) throw new Error(await errorDetail(res));
-  return res.json();
-}
+export const sendFeedback = (interactionId, feedback) =>
+  postJson("/feedback", { interaction_id: interactionId, feedback });
 
-/** GET /stats — dashboard metrics. */
-export async function getStats() {
-  const res = await fetch(`${API_BASE}/stats`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
+/** GET /stats — dashboard metrics of this visitor. */
+export const getStats = () => request("/stats");

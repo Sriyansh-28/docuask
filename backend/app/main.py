@@ -4,19 +4,32 @@ import logging
 import os
 import threading
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import BinaryIO, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, FastAPI, File, Form, HTTPException, UploadFile
+import psycopg
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import __version__, db, generate
-from .generate import generate_answer
+from . import __version__, db, generate, visitors
+from .answer import answer_question
+from .db import LimitReached, WorkspaceGone
 from .limits import MAX_UPLOAD_BYTES, LimitBody, UploadRoute, too_large
-from .parsing import DocumentError, chunk_text, extract_pdf_text, has_words
-from .retrieval import DocumentIndex, best_sentence
-from .store import store
+from .parsing import (
+    DocumentError,
+    chunk_document,
+    extract_pdf_text,
+    has_words,
+    storable,
+)
+from .retrieval import DocumentIndex
+from .store import IndexedDocument, cache
 
 logger = logging.getLogger("docuask")
 
@@ -40,11 +53,89 @@ ALLOWED_ORIGINS = [
     if origin.strip()
 ]
 
+CLEANUP_SECONDS = 60 * 60
+
+
+def delete_expired() -> None:
+    """Delete the workspaces whose 24 hours are over."""
+    if deleted := db.delete_expired():
+        cache.clear()  # it may still hold their texts
+        logger.info("Deleted %d expired workspaces", deleted)
+
+
+def _keep_cleaning(stop: threading.Event) -> None:
+    while True:
+        try:
+            delete_expired()
+        except Exception:
+            logger.exception("Could not delete expired workspaces, trying again later")
+        if stop.wait(CLEANUP_SECONDS):
+            return
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    try:
+        await run_in_threadpool(db.get_pool)
+    except psycopg.OperationalError:
+        # It may only be asleep. Anything else, such as a role that isn't safe,
+        # stops the server from starting.
+        logger.exception("The database can't be reached yet")
+    stop = threading.Event()
+    cleaner = threading.Thread(target=_keep_cleaning, args=(stop,), daemon=True)
+    cleaner.start()
+    yield
+    stop.set()
+    await run_in_threadpool(cleaner.join, 5)
+    await run_in_threadpool(db.close)
+
+
+NOT_FOUND = "Document not found. Documents are deleted after 24 hours, so please upload it again."
+
 app = FastAPI(
     title="DocuAsk API",
     version=__version__,
     description="Backend for the DocuAsk document Q&A web app.",
+    lifespan=lifespan,
 )
+
+
+@app.exception_handler(WorkspaceGone)
+def workspace_gone(*_) -> JSONResponse:
+    return JSONResponse({"detail": NOT_FOUND}, status_code=404)
+
+
+@app.exception_handler(LimitReached)
+def limit_reached(_: Request, exc: LimitReached) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=429)
+
+
+@app.exception_handler(psycopg.OperationalError)
+def database_down(_: Request, exc: psycopg.OperationalError) -> JSONResponse:
+    logger.error("Database error: %s", exc)
+    detail = "The database can't be reached right now. Please try again in a minute."
+    return JSONResponse({"detail": detail}, status_code=503)
+
+
+@app.exception_handler(RequestValidationError)
+def invalid_request(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """FastAPI's own version repeats the input. That fails when the input is what
+    can't be written down, such as half of a surrogate pair."""
+    detail = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
+def visitor(request: Request) -> UUID | None:
+    return visitors.read(request)
+
+
+def existing_id(value: str) -> UUID:
+    """An id from a request. One that is no id at all doesn't exist either."""
+    try:
+        return UUID(value)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=NOT_FOUND) from None
+
 
 app.add_middleware(LimitBody)
 app.add_middleware(
@@ -56,7 +147,8 @@ app.add_middleware(
 )
 
 
-# async, so it still answers when every worker thread is busy.
+# async, so it still answers when every worker thread is busy. It leaves the
+# database alone: hosts call this all the time, which would keep it awake.
 @app.get("/health")
 async def health() -> dict[str, object]:
     """Liveness probe. Also reports the running version and whether LLM answer
@@ -79,82 +171,117 @@ uploads = APIRouter(route_class=UploadRoute)
 
 @uploads.post("/documents", status_code=201)
 async def create_document(
+    request: Request,
+    response: Response,
     file: UploadFile | None = File(default=None),
     text: str | None = Form(default=None),
+    workspace_id: UUID | None = Depends(visitor),
 ) -> dict[str, object]:
-    """Ingest a PDF upload or raw text.
+    """Ingest a PDF upload or raw text into the visitor's workspace.
 
-    Exactly one of ``file`` or ``text`` should be supplied. The text is
-    extracted, chunked, and stored; the response carries the id the client uses
-    to ask questions later. All foreseeable failures return a 4xx with a
-    human-readable ``detail`` the UI can show directly.
+    Exactly one of ``file`` or ``text`` should be supplied. A visitor without a
+    workspace gets one here, and the cookie that belongs to it. All foreseeable
+    failures return a 4xx with a ``detail`` the UI can show directly.
     """
-    filename: str | None = None
-
-    if file is not None and file.filename:
+    is_file = file is not None and bool(file.filename)
+    if is_file:
         if not _looks_like_pdf(file):
             raise HTTPException(status_code=415, detail="Only PDF files are supported.")
-
         if (file.size or 0) > MAX_UPLOAD_BYTES:
             raise HTTPException(status_code=413, detail=too_large(MAX_UPLOAD_BYTES))
         if not file.size:
             raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    elif text is None or not text.strip():
+        raise HTTPException(status_code=400, detail="Provide a PDF file or some text to ingest.")
 
+    # Counted before the work starts, because reading a PDF is the expensive part.
+    try:
+        await run_in_threadpool(db.count_upload, workspace_id)
+    except WorkspaceGone:
+        workspace_id = await run_in_threadpool(db.create_workspace)
+        await run_in_threadpool(db.count_upload, workspace_id)
+    visitors.remember(request, response, workspace_id)
+    try:
+        return await _ingest(workspace_id, file if is_file else None, text)
+    except HTTPException as exc:
+        # FastAPI drops the cookie on an error, and then every failed upload
+        # would start another workspace.
+        exc.headers = {"set-cookie": response.headers["set-cookie"]}
+        raise
+
+
+async def _ingest(
+    workspace_id: UUID, file: UploadFile | None, text: str | None
+) -> dict[str, object]:
+    if file is not None:
         try:
             # Off the event loop: a long PDF must not block health checks.
-            extracted = await run_in_threadpool(_read_pdf, file.file)
+            text = await run_in_threadpool(_read_pdf, file.file)
         except DocumentError as exc:
             logger.warning("PDF parse failed for %r: %s", file.filename, exc)
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        filename = file.filename
 
-    elif text is not None and text.strip():
-        extracted = text
-
-    else:
-        raise HTTPException(
-            status_code=400,
-            detail="Provide a PDF file or some text to ingest.",
-        )
-
-    if len(extracted) > MAX_TEXT_CHARS:
+    text = storable(text)
+    if len(text) > MAX_TEXT_CHARS:
         raise HTTPException(
             status_code=413,
             detail=f"This document has too much text (max {MAX_TEXT_CHARS:,} characters).",
         )
-
-    if not has_words(extracted):
+    if not has_words(text):
         raise HTTPException(status_code=400, detail="No usable text was found.")
-    chunks = chunk_text(extracted)
 
-    doc = store.add(chunks=chunks, num_chars=len(extracted), filename=filename)
-    logger.info("Ingested document %s (%d chunks, %d chars)", doc.id, doc.num_chunks, doc.num_chars)
-
-    return {
-        "document_id": doc.id,
-        "filename": doc.filename,
-        "num_chunks": doc.num_chunks,
-        "num_chars": doc.num_chars,
-        "status": "ready",
-    }
+    filename = storable(file.filename)[:200] if file is not None else None
+    chunks = chunk_document(text, has_pages=file is not None)
+    document_id = await run_in_threadpool(
+        db.add_document, workspace_id, chunks, len(text), filename
+    )
+    logger.info("Ingested document %s (%d chunks, %d chars)", document_id, len(chunks), len(text))
+    return describe(
+        {"id": document_id, "filename": filename, "num_chunks": len(chunks), "num_chars": len(text)}
+    )
 
 
 app.include_router(uploads)
 
 
-@app.get("/documents/{document_id}")
-def get_document(document_id: str) -> dict[str, object]:
-    """Return metadata for a stored document, or 404 if it is unknown."""
-    doc = store.get(document_id)
-    if doc is None:
-        raise HTTPException(status_code=404, detail="Document not found.")
+def describe(document: dict) -> dict[str, object]:
     return {
-        "document_id": doc.id,
-        "filename": doc.filename,
-        "num_chunks": doc.num_chunks,
-        "num_chars": doc.num_chars,
+        "document_id": str(document["id"]),
+        "filename": document["filename"],
+        "num_chunks": document["num_chunks"],
+        "num_chars": document["num_chars"],
         "status": "ready",
     }
+
+
+@app.get("/documents")
+def list_documents(workspace_id: UUID | None = Depends(visitor)) -> dict[str, object]:
+    """The visitor's documents, and when they will be deleted."""
+    try:
+        documents, expires_at = db.list_documents(workspace_id)
+    except WorkspaceGone:
+        return {"documents": [], "expires_at": None}
+    return {"documents": [describe(d) for d in documents], "expires_at": expires_at.isoformat()}
+
+
+@app.get("/documents/{document_id}")
+def get_document(
+    document_id: str, workspace_id: UUID | None = Depends(visitor)
+) -> dict[str, object]:
+    """Return one document of the visitor, or 404."""
+    document = db.get_document(workspace_id, existing_id(document_id))
+    if document is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return describe(document)
+
+
+@app.delete("/documents/{document_id}", status_code=204)
+def delete_document(document_id: str, workspace_id: UUID | None = Depends(visitor)) -> None:
+    """Delete a document of the visitor, with its questions and answers."""
+    wanted = existing_id(document_id)
+    if not db.delete_document(workspace_id, wanted):
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    cache.drop(wanted)
 
 
 class AskRequest(BaseModel):
@@ -162,57 +289,56 @@ class AskRequest(BaseModel):
     question: str = Field(max_length=1000)
 
 
-@app.post("/ask")
-def ask(req: AskRequest) -> dict[str, object]:
-    """Answer a question about a stored document.
+def _indexed(workspace_id: UUID | None, document_id: UUID) -> IndexedDocument:
+    """The search index of a document. Check first whose document it is."""
+    document = cache.get(document_id)
+    if document is None:
+        with _heavy_work:
+            document = cache.get(document_id)  # another request may have just built it
+            if document is None:
+                chunks = db.get_chunks(workspace_id, document_id)
+                if not chunks:  # deleted a moment ago
+                    raise WorkspaceGone
+                document = IndexedDocument(chunks, DocumentIndex([c.text for c in chunks]))
+                cache.put(document_id, document)
+    return document
 
-    Runs hybrid retrieval over the document's chunks and returns the extractive
-    answer plus the source passage it came from, so the UI can show its work.
-    """
-    question = req.question.strip()
+
+@app.post("/ask")
+def ask(req: AskRequest, workspace_id: UUID | None = Depends(visitor)) -> dict[str, object]:
+    """Answer a question about one of the visitor's documents, and show the source."""
+    question = storable(req.question.strip())
     if not question:
         raise HTTPException(status_code=400, detail="Question must not be empty.")
 
-    doc = store.get(req.document_id)
-    if doc is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Document not found. Only recent uploads are kept, so please upload it again.",
-        )
+    document_id = existing_id(req.document_id)
+    if not db.start_question(workspace_id, document_id):
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    document = _indexed(workspace_id, document_id)
 
-    # Build the index on first use and cache it on the document. Index
-    # construction is one-off setup, so it is excluded from the measured
-    # answer latency.
-    if doc.index is None:
-        with _heavy_work:
-            if doc.index is None:  # another request may have just built it
-                doc.index = DocumentIndex(doc.chunks)
-
+    # Building the index happens once, so it isn't part of the measured time. No
+    # database connection is held here, because the LLM can take a while.
     start = time.perf_counter()
-    hits = doc.index.search(question, k=3)
-    top_index, score = hits[0]
-    passage = doc.chunks[top_index]
-
-    # Prefer an LLM answer grounded in the top passages; fall back to the
-    # extractive best-sentence when no API key is configured or the call fails.
-    top_passages = [doc.chunks[i] for i, _ in hits]
-    answer = generate_answer(question, top_passages)
-    generated = answer is not None
-    if not generated:
-        answer = best_sentence(passage, question)
+    answer = answer_question(question, [c.text for c in document.chunks], document.index)
     latency_ms = int((time.perf_counter() - start) * 1000)
 
-    interaction_id = db.log_interaction(doc.id, question, answer, latency_ms)
+    text = storable(answer.text)
+    interaction_id = db.log_interaction(workspace_id, document_id, question, text, latency_ms)
+    if interaction_id is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
 
+    source = document.chunks[answer.passage]
     return {
-        "interaction_id": interaction_id,
-        "document_id": doc.id,
+        "interaction_id": str(interaction_id),
+        "document_id": str(document_id),
         "question": question,
-        "answer": answer,
-        "generated": generated,
-        "source_passage": passage,
-        "chunk_index": top_index,
-        "score": round(score, 4),
+        "answer": text,
+        "generated": answer.generated,
+        "source_passage": source.text,
+        "first_page": source.first_page,
+        "last_page": source.last_page,
+        "chunk_index": answer.passage,
+        "score": round(answer.score, 4),
         "latency_ms": latency_ms,
     }
 
@@ -223,9 +349,11 @@ class FeedbackRequest(BaseModel):
 
 
 @app.post("/feedback")
-def feedback(req: FeedbackRequest) -> dict[str, object]:
-    """Attach a 👍/👎 rating to a previously logged interaction."""
-    if not db.set_feedback(req.interaction_id, req.feedback):
+def feedback(
+    req: FeedbackRequest, workspace_id: UUID | None = Depends(visitor)
+) -> dict[str, object]:
+    """Attach a 👍/👎 rating to one of the visitor's answers."""
+    if not db.set_feedback(workspace_id, existing_id(req.interaction_id), req.feedback):
         raise HTTPException(status_code=404, detail="Interaction not found.")
     return {
         "status": "ok",
@@ -235,6 +363,9 @@ def feedback(req: FeedbackRequest) -> dict[str, object]:
 
 
 @app.get("/stats")
-def stats() -> dict[str, object]:
-    """Aggregate telemetry for the dashboard: totals, latency, thumbs-up rate."""
-    return db.get_stats()
+def stats(workspace_id: UUID | None = Depends(visitor)) -> dict[str, object]:
+    """Totals, latency and thumbs-up rate of the visitor's own questions."""
+    try:
+        return db.get_stats(workspace_id)
+    except WorkspaceGone:
+        return db.stats()

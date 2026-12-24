@@ -7,6 +7,12 @@ function makeMessage(role, text, extra = {}) {
   return { id: crypto.randomUUID(), role, text, ...extra };
 }
 
+/** "page 3", "pages 3–4", or nothing for pasted text. */
+function pageLabel(first, last) {
+  if (!first) return "";
+  return first === last ? `page ${first}` : `pages ${first}–${last}`;
+}
+
 export default function Chat({ doc, onReset }) {
   const [messages, setMessages] = useState([]);
   const [question, setQuestion] = useState("");
@@ -31,6 +37,7 @@ export default function Chat({ doc, onReset }) {
         ...m,
         makeMessage("assistant", res.answer, {
           source: res.source_passage,
+          pages: pageLabel(res.first_page, res.last_page),
           interactionId: res.interaction_id,
           feedback: null,
           generated: res.generated,
@@ -113,7 +120,7 @@ export default function Chat({ doc, onReset }) {
               {m.source && (
                 <details className="max-w-[85%] rounded-lg bg-emerald-50 px-3 py-2 text-xs text-slate-600 ring-1 ring-emerald-100">
                   <summary className="cursor-pointer font-medium text-emerald-700">
-                    Source passage
+                    Source passage{m.pages && ` · ${m.pages}`}
                   </summary>
                   <p className="mt-1 whitespace-pre-wrap leading-relaxed">{m.source}</p>
                 </details>
