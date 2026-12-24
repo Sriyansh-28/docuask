@@ -118,16 +118,18 @@ set `PORT`.
 ## Limits
 
 The index is held in memory, so the size of a document is capped. Measured with
-`python ../scripts/memory.py` from `backend/`, on Linux with Python 3.11:
+`python ../scripts/memory.py` from `backend/`, on Linux with Python 3.12. CI measures it again on every push:
 
 | Case | Peak memory |
 |---|---|
-| Nothing uploaded | 139 MB |
-| One document, 100,000 characters | 148 MB |
-| One document at the limit, 600,000 characters | 261 MB |
-| Same size, every word different | 291 MB |
-| Eight at the limit, one after another | 379 MB |
-| Eight at the limit, all at once | 380 MB |
+| Nothing uploaded | 163 MB |
+| One document, 100,000 characters | 175 MB |
+| One document at the limit, 600,000 characters | 288 MB |
+| Same size, every word different | 311 MB |
+| Same size, as a 200-page PDF | 288 MB |
+| Eight at the limit, one after another | 353 MB |
+| Eight at the limit, all at once | 348 MB |
+| Eight PDFs at the limit, all at once | 375 MB |
 
 - An upload can be at most 10 MB, and a question at most 1,000 characters. Larger
   requests are refused before they are read.
