@@ -106,6 +106,25 @@ def test_cache_always_keeps_the_newest_document():
     assert len(cache) == 1
 
 
+def test_old_indexes_are_dropped_before_a_new_one_is_built(monkeypatch):
+    """Building is the moment that needs the most memory."""
+    monkeypatch.setattr(main.cache, "max_total_chars", 100)
+    held = []
+
+    class Index(DocumentIndex):
+        def __init__(self, chunks):
+            held.append(len(main.cache))
+            super().__init__(chunks)
+
+    monkeypatch.setattr(main, "DocumentIndex", Index)
+    for _ in range(4):
+        text = "The warranty lasts two years, not one."  # two of these fit
+        doc_id = client.post("/documents", data={"text": text}).json()["document_id"]
+        body = {"document_id": doc_id, "question": "How long is the warranty?"}
+        assert client.post("/ask", json=body).status_code == 200
+    assert held == [0, 1, 1, 1]
+
+
 def test_index_is_built_in_float32():
     index = DocumentIndex(["the warranty lasts two years", "returns are free"])
     assert index._vectorizer.transform(["warranty"]).dtype == np.float32

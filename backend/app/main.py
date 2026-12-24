@@ -299,6 +299,8 @@ def _indexed(workspace_id: UUID | None, document_id: UUID) -> IndexedDocument:
                 chunks = db.get_chunks(workspace_id, document_id)
                 if not chunks:  # deleted a moment ago
                     raise WorkspaceGone
+                # Before building, because that is when the most memory is needed.
+                cache.make_room(chunks[-1].end)
                 document = IndexedDocument(chunks, DocumentIndex([c.text for c in chunks]))
                 cache.put(document_id, document)
     return document

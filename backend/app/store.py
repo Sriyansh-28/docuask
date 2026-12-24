@@ -38,13 +38,18 @@ class IndexCache:
         self._docs: OrderedDict[UUID, IndexedDocument] = OrderedDict()  # oldest use first
         self._lock = threading.Lock()  # endpoints run in a threadpool
 
-    def put(self, document_id: UUID, document: IndexedDocument) -> None:
+    def make_room(self, num_chars: int) -> None:
+        """Drop the oldest ones until a document of this size fits."""
         with self._lock:
-            self._docs[document_id] = document
             total = sum(d.num_chars for d in self._docs.values())
-            while total > self.max_total_chars and len(self._docs) > 1:
+            while self._docs and total + num_chars > self.max_total_chars:
                 _, dropped = self._docs.popitem(last=False)
                 total -= dropped.num_chars
+
+    def put(self, document_id: UUID, document: IndexedDocument) -> None:
+        self.make_room(document.num_chars)
+        with self._lock:
+            self._docs[document_id] = document
 
     def get(self, document_id: UUID) -> IndexedDocument | None:
         with self._lock:
