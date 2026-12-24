@@ -376,10 +376,12 @@ def test_uploads_at_the_same_time_cannot_both_take_the_last_room(alice, admin, m
     assert sorted(codes) == [201, 429, 429, 429]
 
 
-def test_a_full_database_takes_no_more(monkeypatch):
+def test_a_full_database_takes_no_more(admin, monkeypatch):
     monkeypatch.setattr(db, "MAX_DATABASE_MB", 0)
     reply = TestClient(app).post("/documents", data={"text": "Hello there."})
     assert reply.status_code == 429 and "full" in reply.json()["detail"]
+    # Not even an empty workspace, or it would go on growing without a cookie.
+    assert admin.execute("select count(*) from workspaces").fetchone() == (0,)
 
 
 # --- when things go wrong -----------------------------------------------------

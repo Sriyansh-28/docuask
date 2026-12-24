@@ -140,9 +140,16 @@ def workspace(workspace_id: UUID | None) -> Iterator[psycopg.Cursor]:
 # --- workspaces ---------------------------------------------------------------
 
 
+def _refuse_when_full(cur: psycopg.Cursor) -> None:
+    cur.execute("select pg_database_size(current_database()) / 1048576 as mb")
+    if cur.fetchone()["mb"] >= MAX_DATABASE_MB:
+        raise LimitReached("The demo's storage is full. Please try again tomorrow.")
+
+
 def create_workspace() -> UUID:
     workspace_id = uuid4()
     with _transaction(workspace_id) as cur:
+        _refuse_when_full(cur)
         cur.execute("insert into workspaces (id) values (%s)", (workspace_id,))
     return workspace_id
 
@@ -159,9 +166,7 @@ def delete_expired() -> int:
 
 def count_upload(workspace_id: UUID | None) -> None:
     with workspace(workspace_id) as cur:
-        cur.execute("select pg_database_size(current_database()) / 1048576 as mb")
-        if cur.fetchone()["mb"] >= MAX_DATABASE_MB:
-            raise LimitReached("The demo's storage is full. Please try again tomorrow.")
+        _refuse_when_full(cur)
         cur.execute(
             "update workspaces set uploads = uploads + 1 where id = %s and uploads < %s",
             (workspace_id, MAX_UPLOADS),
