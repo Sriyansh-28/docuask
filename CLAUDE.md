@@ -12,11 +12,13 @@ Upload a document, ask questions, get answers with the source passage. This file
 - Search (`backend/app/retrieval.py`) averages BM25 and cosine similarity over TF-IDF. There is no embedding model.
 - **The match score is relative.** Both scores are rescaled to 0-1 for every question, so the best passage gets close to 1 even when the document has no answer. Asked "What is the capital of Mongolia?" about this repo's own docs, it scored 1.0. A question the docs do answer scored 0.95. So it can't be used to decide when to refuse.
 - Answers come from a free LLM, or are quoted from the document if there is no key or the call fails. Keep that fallback.
-- The Groq model was changed because the old one was scheduled for shutdown. The new setting has only been tested with a fake client, not the real API. The Gemini and OpenRouter presets have not been checked.
+- The Groq model was changed because the old one was shut down. The new one has only been tested against a local stand-in, not the real API: that needs a key. There are no Gemini or OpenRouter presets any more. OpenRouter's model was gone, and Gemini's free tier may learn from visitors' documents.
 
 ## Commands
 
+- Install: `pip install -r backend/requirements-dev.txt` (Python 3.12)
 - Tests: `cd backend && pytest`
+- Lint: `ruff check .` and `cd frontend && npm run lint`
 - Smoke test: `python scripts/smoke.py <url>` (add `--fill` to push the memory limits)
 - Memory: `cd backend && python ../scripts/memory.py` (Linux only)
 - Frontend: `cd frontend && npm ci && npm run build`
