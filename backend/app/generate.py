@@ -1,48 +1,37 @@
-"""Optional LLM answer generation via any OpenAI-compatible free API.
+"""Written answers from a free LLM.
 
-When ``LLM_API_KEY`` is set, answers are synthesized from the retrieved passages
-by whatever OpenAI-compatible endpoint you point at — Groq (default, free),
-Google Gemini's OpenAI endpoint, OpenRouter, etc. Without a key (including in
-CI), this module is inert and ``/ask`` falls back to the extractive answer, so
-the app runs with no network access and no credentials.
+With ``LLM_API_KEY`` set, the passages that were found go to an OpenAI-compatible
+API (Groq by default) and come back as a short answer. Without a key, or when the
+call fails, ``generate_answer`` returns None and the caller quotes the document
+instead. So the app always works, with no key and no network.
 
-Configure via env vars:
-  LLM_API_KEY   – your free API key (required to enable generation)
-  LLM_PROVIDER  – preset base URL + model: "groq" (default), "gemini",
-                  or "openrouter". Sign-in for each is by email/Google, no
-                  GitHub required.
-  LLM_BASE_URL  – override the preset's OpenAI-compatible base URL
-  LLM_MODEL     – override the preset's model id
+The call is one plain POST. The OpenAI package did the same job, but importing it
+costs seconds of CPU, and a free server has very little.
 
-The OpenAI SDK is imported lazily so the package is never a hard import-time
-dependency of the API.
+Environment variables:
+  LLM_API_KEY   turns written answers on
+  LLM_BASE_URL  another OpenAI-compatible API (default: Groq)
+  LLM_MODEL     another model
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+import urllib.error
+import urllib.request
+
+from . import __version__
 
 logger = logging.getLogger("docuask")
 
-# Provider presets: (OpenAI-compatible base URL, default model). Pick one with
-# LLM_PROVIDER; override the pieces individually with LLM_BASE_URL / LLM_MODEL.
-_PRESETS = {
-    "groq": ("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
-    "gemini": (
-        "https://generativelanguage.googleapis.com/v1beta/openai/",
-        "gemini-2.0-flash",
-    ),
-    "openrouter": (
-        "https://openrouter.ai/api/v1",
-        "meta-llama/llama-3.3-70b-instruct:free",
-    ),
-}
+_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
+# Groq lists shutdowns at console.groq.com/docs/deprecations.
+_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 
-_provider = os.getenv("LLM_PROVIDER", "groq").lower()
-_preset_base, _preset_model = _PRESETS.get(_provider, _PRESETS["groq"])
-_BASE_URL = os.getenv("LLM_BASE_URL", _preset_base)
-_MODEL = os.getenv("LLM_MODEL", _preset_model)
+# Someone is waiting, and the quoted answer is ready. So wait once, and not long.
+TIMEOUT_SECONDS = 20
 
 _SYSTEM = (
     "You answer questions about a document using the provided excerpts. "
@@ -53,60 +42,75 @@ _SYSTEM = (
     "numbers, or URLs, and never write new questions."
 )
 
-
-# Last generation error (for diagnostics via /health). Trimmed, no secrets.
+# What went wrong last time, for /health. That page is public, so this never
+# holds the provider's own message: Groq's names the account.
 last_error: str | None = None
+
+
+def _key() -> str:
+    # A pasted key often ends in a newline, which is not allowed in a header.
+    return os.getenv("LLM_API_KEY", "").strip()
 
 
 def llm_available() -> bool:
     """True when an LLM API key is configured."""
-    return bool(os.getenv("LLM_API_KEY"))
+    return bool(_key())
 
 
 def status() -> dict[str, object]:
-    """Diagnostic snapshot surfaced on /health."""
-    return {
-        "llm_enabled": llm_available(),
-        "llm_provider": _provider,
-        "llm_model": _MODEL,
-        "llm_error": last_error,
+    """What /health says about the LLM."""
+    return {"llm_enabled": llm_available(), "llm_model": _MODEL, "llm_error": last_error}
+
+
+def _complete(prompt: str) -> str:
+    body: dict[str, object] = {
+        "model": _MODEL,
+        "messages": [
+            {"role": "system", "content": _SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.2,
+        # Reasoning models spend part of this budget before they answer.
+        "max_completion_tokens": 1024,
     }
+    if "gpt-oss" in _MODEL:  # other models reject these
+        body |= {"reasoning_effort": "low", "include_reasoning": False}
+    request = urllib.request.Request(
+        f"{_BASE_URL.rstrip('/')}/chat/completions",
+        json.dumps(body).encode(),
+        {
+            "Authorization": f"Bearer {_key()}",
+            "Content-Type": "application/json",
+            # Groq's firewall turns away Python's default agent.
+            "User-Agent": f"docuask/{__version__}",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as reply:
+        return json.load(reply)["choices"][0]["message"]["content"] or ""
 
 
 def generate_answer(question: str, passages: list[str]) -> str | None:
-    """Return a grounded answer from the passages, or None to fall back.
+    """Return a written answer based on the passages, or None to quote instead.
 
-    Never raises: a missing key, missing package, or any API error returns None
-    so the caller can use the extractive answer.
+    Never raises: whatever goes wrong with the provider, /ask still answers.
     """
+    global last_error
     if not llm_available():
-        return None
-    try:
-        from openai import OpenAI
-    except ImportError:
-        logger.warning("openai package not installed; using extractive answer")
         return None
 
     excerpts = "\n\n".join(passages)
     prompt = f'Excerpts:\n"""\n{excerpts}\n"""\n\nQuestion: {question}\n\nAnswer:'
-
     try:
-        client = OpenAI(api_key=os.environ["LLM_API_KEY"], base_url=_BASE_URL)
-        response = client.chat.completions.create(
-            model=_MODEL,
-            max_tokens=512,
-            temperature=0.2,
-            messages=[
-                {"role": "system", "content": _SYSTEM},
-                {"role": "user", "content": prompt},
-            ],
-        )
-    except Exception as exc:  # never let generation break /ask
-        global last_error
-        last_error = f"{type(exc).__name__}: {exc}"[:400]
-        logger.warning("LLM generation failed, using extractive answer: %s", exc)
+        text = _complete(prompt).strip()
+    except urllib.error.HTTPError as error:
+        last_error = f"HTTP {error.code}"
+        logger.warning("The LLM provider replied %s: %s", last_error, error.read(500))
+        return None
+    except Exception as error:  # no connection, too slow, or not the expected JSON
+        # Only the type: some messages repeat the request's headers, key included.
+        last_error = type(error).__name__
+        logger.warning("The LLM call failed: %s", last_error)
         return None
 
-    last_error = None
-    text = (response.choices[0].message.content or "").strip()
+    last_error = None if text else "empty reply"
     return text or None

@@ -1,20 +1,6 @@
-// Resolve where the API lives, in priority order:
-//   1. An HF Space variable `DOCUASK_API_URL` (read at runtime — set it in the
-//      Static Space settings so the URL can change without a rebuild).
-//   2. A build-time `VITE_API_URL` (baked in via frontend/.env.production).
-//   3. "/api" — local dev (Vite proxy) and the combined single-origin image.
-function resolveApiBase() {
-  if (typeof window !== "undefined") {
-    const fromHf = window.huggingface?.variables?.DOCUASK_API_URL;
-    if (fromHf) return fromHf.replace(/\/$/, "");
-  }
-  if (import.meta.env.VITE_API_URL) {
-    return import.meta.env.VITE_API_URL.replace(/\/$/, "");
-  }
-  return "/api";
-}
-
-export const API_BASE = resolveApiBase();
+// "/api" works in local dev (Vite proxy) and in the single-container deploy.
+// Set VITE_API_URL at build time only if the API lives on another address.
+export const API_BASE = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
 
 /** Extract a human-readable message from a FastAPI error response. */
 async function errorDetail(res) {
@@ -25,7 +11,7 @@ async function errorDetail(res) {
   } catch {
     // fall through to a generic message
   }
-  return `Upload failed (HTTP ${res.status}).`;
+  return `Something went wrong (HTTP ${res.status}).`;
 }
 
 /** GET /health → returns the status string ("ok"). */

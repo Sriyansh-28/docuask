@@ -20,12 +20,14 @@ import numpy as np
 from rank_bm25 import BM25Okapi
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-_TOKEN_RE = re.compile(r"[a-z0-9]+")
-_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
+from .parsing import tokenize
 
+# The dense matrix needs chunks x terms x 4 bytes, and FAISS keeps a copy. This
+# cap only bites when almost every word is different, as in logs or tables of
+# numbers. BM25 still sees every term.
+MAX_TERMS = 20_000
 
-def _tokenize(text: str) -> list[str]:
-    return _TOKEN_RE.findall(text.lower())
+_SENTENCE_RE = re.compile(r"(?<=[.!?।])\s+|(?<=[。！？])")
 
 
 def _minmax(scores: np.ndarray) -> np.ndarray:
@@ -39,11 +41,11 @@ def _minmax(scores: np.ndarray) -> np.ndarray:
 
 def best_sentence(passage: str, question: str) -> str:
     """Return the sentence in ``passage`` with the most question-term overlap."""
-    q_terms = set(_tokenize(question))
+    q_terms = set(tokenize(question))
     best = passage.strip()
     best_score = -1
     for sentence in _SENTENCE_RE.split(passage):
-        overlap = len(q_terms & set(_tokenize(sentence)))
+        overlap = len(q_terms & set(tokenize(sentence)))
         if overlap > best_score:
             best_score = overlap
             best = sentence.strip()
@@ -58,10 +60,14 @@ class DocumentIndex:
             raise ValueError("cannot index an empty document")
         self.chunks = chunks
 
-        self._bm25 = BM25Okapi([_tokenize(c) for c in chunks])
+        words = [tokenize(chunk) for chunk in chunks]
+        self._bm25 = BM25Okapi(words)
 
-        self._vectorizer = TfidfVectorizer()
-        dense = self._vectorizer.fit_transform(chunks).toarray().astype("float32")
+        # float32 from the start: building in float64 first doubled peak memory.
+        self._vectorizer = TfidfVectorizer(
+            analyzer=list, dtype=np.float32, max_features=MAX_TERMS  # already split into words
+        )
+        dense = self._vectorizer.fit_transform(words).toarray()
         faiss.normalize_L2(dense)
         self._faiss = faiss.IndexFlatIP(dense.shape[1])
         self._faiss.add(dense)
@@ -70,7 +76,7 @@ class DocumentIndex:
         """Cosine similarity of the query against every chunk (0 if no terms)."""
         n = len(self.chunks)
         scores = np.zeros(n, dtype="float32")
-        vec = self._vectorizer.transform([query]).toarray().astype("float32")
+        vec = self._vectorizer.transform([tokenize(query)]).toarray()
         if float(np.linalg.norm(vec)) == 0.0:
             return scores  # no overlapping vocabulary
         faiss.normalize_L2(vec)
@@ -80,7 +86,7 @@ class DocumentIndex:
 
     def search(self, query: str, k: int = 3) -> list[tuple[int, float]]:
         """Return up to ``k`` ``(chunk_index, combined_score)`` pairs, best first."""
-        bm25 = np.asarray(self._bm25.get_scores(_tokenize(query)), dtype="float32")
+        bm25 = np.asarray(self._bm25.get_scores(tokenize(query)), dtype="float32")
         cosine = self._cosine_scores(query)
         combined = 0.5 * _minmax(bm25) + 0.5 * _minmax(cosine)
 

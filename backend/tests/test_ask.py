@@ -1,5 +1,6 @@
 """Tests for the retrieval + chat loop (Session 3)."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -55,3 +56,44 @@ def test_ask_unknown_document_returns_404():
         "/ask", json={"document_id": "does-not-exist", "question": "Hello?"}
     )
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("facts", "question", "expected"),
+    [
+        (
+            ["वारंटी दो साल तक चलती है।", "फ़िल्टर हर महीने बदलें।", "रिटर्न मुफ़्त हैं।"],
+            "वारंटी कितने साल चलती है?",
+            "दो साल",
+        ),
+        (["保修期为两年。", "每月更换过滤器。", "退货免费。"], "保修期多久？", "两年"),
+        (
+            ["ਵਾਰੰਟੀ ਦੋ ਸਾਲ ਹੈ।", "ਫਿਲਟਰ ਹਰ ਮਹੀਨੇ ਬਦਲੋ।", "ਵਾਪਸੀ ਮੁਫ਼ਤ ਹੈ।"],
+            "ਵਾਰੰਟੀ ਕਿੰਨੇ ਸਾਲ ਹੈ?",
+            "ਦੋ ਸਾਲ",
+        ),
+        (["Die Prüfung dauert zwei Tage.", "Öl monatlich wechseln."], "Wann Öl wechseln?", "Öl"),
+    ],
+    ids=["hindi", "chinese", "punjabi", "german"],
+)
+def test_documents_in_other_languages_can_be_asked_about(facts, question, expected):
+    assert expected in facts[DocumentIndex(facts).search(question, k=1)[0][0]]
+
+    body = {"document_id": _ingest(" ".join(facts)), "question": question}
+    response = client.post("/ask", json=body)
+    assert response.status_code == 200, response.text
+    assert expected in response.json()["answer"]
+
+
+def test_a_document_of_single_letters_can_be_asked_about():
+    body = {"document_id": _ingest("a b c d e"), "question": "what is a?"}
+    response = client.post("/ask", json=body)
+    assert response.status_code == 200
+
+
+def test_question_has_a_maximum_length():
+    doc_id = _ingest(" ".join(FACTS))
+    ok = client.post("/ask", json={"document_id": doc_id, "question": "x" * 1000})
+    assert ok.status_code == 200
+    too_long = client.post("/ask", json={"document_id": doc_id, "question": "x" * 1001})
+    assert too_long.status_code == 422

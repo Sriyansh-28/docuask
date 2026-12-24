@@ -4,33 +4,32 @@ import { getStats } from "./api";
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setStats(await getStats());
-      setError(null);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const load = useCallback(
+    () =>
+      getStats().then(
+        (fresh) => {
+          setStats(fresh);
+          setError(null);
+        },
+        (err) => setError(err.message),
+      ),
+    [],
+  );
 
   useEffect(() => {
     load();
   }, [load]);
 
-  if (loading && !stats) {
-    return <p className="py-10 text-center text-sm text-slate-400">Loading metrics…</p>;
-  }
   if (error) {
     return (
       <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">
         Could not load stats ({error}).
       </div>
     );
+  }
+  if (!stats) {
+    return <p className="py-10 text-center text-sm text-slate-400">Loading metrics…</p>;
   }
 
   const upRate =

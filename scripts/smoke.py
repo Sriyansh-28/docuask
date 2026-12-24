@@ -1,0 +1,186 @@
+"""Check a running DocuAsk from the outside. Standard library only.
+
+python scripts/smoke.py https://your-app.onrender.com
+python scripts/smoke.py http://127.0.0.1:7860 --fill
+
+Free servers sleep, so the first request may take a minute or two.
+--fill also uploads several documents of the largest size allowed, which is what
+would crash a small server.
+
+If the server has an LLM key, this also checks that the answers really come from
+the LLM. The app hides a failing LLM by quoting the document, so only this tells.
+"""
+
+import json
+import random
+import sys
+import textwrap
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from itertools import accumulate
+
+LARGEST = 600_000  # MAX_TEXT_CHARS in backend/app/main.py
+FORM = "application/x-www-form-urlencoded"
+
+
+def long_text(size: int, seed: int = 0, vocabulary: int = 60_000) -> str:
+    """Made-up text whose word frequencies fall off the way real text does."""
+    letters = random.Random(1)
+    words = [
+        "".join(letters.choices("abcdefghijklmnopqrstuvwxyz", k=letters.randint(3, 9)))
+        for _ in range(vocabulary)
+    ]
+    weights = list(accumulate(1 / (rank + 1) for rank in range(vocabulary)))
+    picker = random.Random(seed)
+    sentences, length = [], 0
+    while length < size:
+        sentence = " ".join(picker.choices(words, cum_weights=weights, k=16)) + ". "
+        sentences.append(sentence)
+        length += len(sentence)
+    return "".join(sentences)[:size]
+
+
+def make_pdf(pages: list[str]) -> bytes:
+    """A small, valid PDF of plain English text."""
+
+    def quoted(line: str) -> str:
+        for character in "\\()":
+            line = line.replace(character, "\\" + character)
+        return f"({line}) '"
+
+    count = len(pages)
+    kids = " ".join(f"{4 + 2 * number} 0 R" for number in range(count))
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{kids}] /Count {count} >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    for number, text in enumerate(pages):
+        shown = " ".join(quoted(line) for line in textwrap.wrap(text, 95))
+        stream = f"BT /F1 10 Tf 12 TL 40 780 Td {shown} ET"
+        objects += [
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            f"/Contents {5 + 2 * number} 0 R /Resources << /Font << /F1 3 0 R >> >> >>",
+            f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream",
+        ]
+    body, offsets = "%PDF-1.4\n", []
+    for number, content in enumerate(objects, 1):
+        offsets.append(len(body))
+        body += f"{number} 0 obj\n{content}\nendobj\n"
+    table = "".join(f"{offset:010d} 00000 n \n" for offset in offsets)
+    size = len(objects) + 1
+    return (
+        f"{body}xref\n0 {size}\n0000000000 65535 f \n{table}"
+        f"trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{len(body)}\n%%EOF"
+    ).encode("latin-1")
+
+
+def call(url: str, data: bytes | None = None, kind: str = "application/json", timeout: int = 90):
+    request = urllib.request.Request(url, data, {"Content-Type": kind})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as reply:
+            return reply.status, reply.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+
+
+def upload(base: str, text: str):
+    form = urllib.parse.urlencode({"text": text}).encode()
+    status, body = call(f"{base}/api/documents", form, FORM)
+    return status, json.loads(body)
+
+
+def upload_pdf(base: str, pages: list[str]):
+    edge = "docuask-smoke-test"
+    head = (
+        f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="smoke.pdf"\r\n'
+        "Content-Type: application/pdf\r\n\r\n"
+    )
+    form = head.encode() + make_pdf(pages) + f"\r\n--{edge}--\r\n".encode()
+    status, body = call(f"{base}/api/documents", form, f"multipart/form-data; boundary={edge}")
+    return status, json.loads(body)
+
+
+def ask(base: str, document_id: str, question: str):
+    body = json.dumps({"document_id": document_id, "question": question}).encode()
+    status, reply = call(f"{base}/api/ask", body)
+    return status, json.loads(reply)
+
+
+def wait_until_awake(base: str, seconds: int = 180) -> dict:
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            status, body = call(f"{base}/api/health")
+            if status == 200:
+                return json.loads(body)
+        except (OSError, ValueError):
+            pass  # still starting
+        if time.monotonic() > deadline:
+            sys.exit(f"FAIL  no healthy reply from {base} in {seconds} seconds")
+        time.sleep(2)
+
+
+def expect(label: str, passed: bool, detail: object = "") -> None:
+    if not passed:
+        sys.exit(f"FAIL  {label}: {detail}")
+    print(f"ok    {label}", flush=True)
+
+
+def main() -> None:
+    base = sys.argv[1].rstrip("/")
+    health = wait_until_awake(base)
+    print(f"ok    awake, version {health['version']}, LLM answers {health['llm_enabled']}")
+
+    status, page = call(f"{base}/")
+    expect("the web page loads", status == 200 and b'id="root"' in page, status)
+
+    facts = [
+        "The warranty on the pump lasts 24 months from delivery.",
+        "Filters must be replaced every 90 days. Support is open from Monday to Friday.",
+    ]
+    question = "How long does the pump warranty last?"
+    for kind, (status, document) in {
+        "pasted text": upload(base, " ".join(facts)),
+        "a PDF": upload_pdf(base, facts),
+    }.items():
+        expect(f"{kind} can be uploaded", status == 201, document)
+        status, answer = ask(base, document["document_id"], question)
+        expect(f"{kind}: the answer comes back", status == 200 and "24" in answer["answer"], answer)
+        expect(f"{kind}: the source is shown", "24 months" in answer["source_passage"], answer)
+
+    if health["llm_enabled"]:
+        error = json.loads(call(f"{base}/api/health")[1])["llm_error"]
+        expect("the LLM wrote the answer", answer["generated"], error)
+        _, answer = ask(base, document["document_id"], "What is the capital of Mongolia?")
+        made_up = "ulaanbaatar" in answer["answer"].lower()
+        expect("the LLM sticks to the document", answer["generated"] and not made_up, answer)
+
+    status, reply = upload(base, "word " * (LARGEST // 5 + 1))
+    expect("a document that is too long is refused", status == 413, reply)
+    try:
+        status, reply = call(f"{base}/api/documents", b"x" * (12 * 1024 * 1024), FORM)
+    except OSError as error:  # the server may hang up before taking it all
+        status, reply = 413, error
+    expect("a huge request is refused", status == 413, reply)
+    status, reply = ask(base, "missing", "Anything?")
+    expect("an unknown document gives a clear error", status == 404, reply)
+
+    if "--fill" in sys.argv:
+        for number in range(6):
+            text = long_text(LARGEST, seed=number)
+            status, document = upload(base, text)
+            expect(f"large document {number + 1} uploads", status == 201, document)
+            status, answer = ask(base, document["document_id"], text[5000:5060])
+            expect(f"large document {number + 1} answers", status == 200, answer)
+        status, _ = call(f"{base}/api/health")
+        expect("still healthy afterwards", status == 200, status)
+
+    status, stats = call(f"{base}/api/stats")
+    expect("questions are counted", status == 200, stats)
+
+
+if __name__ == "__main__":
+    main()

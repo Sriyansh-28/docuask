@@ -1,4 +1,4 @@
-"""Combined ASGI app for single-container deploys (Hugging Face Spaces).
+"""Combined ASGI app for single-container deploys.
 
 Serves the built frontend as static files and mounts the API under ``/api`` so
 the browser only ever talks to one origin (no CORS, one demo URL). The

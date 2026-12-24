@@ -1,7 +1,7 @@
 """Tests for the combined deploy entrypoint (Session 5).
 
 Ensures the API is reachable under the /api prefix the frontend expects when
-both are served from one origin (Hugging Face Space).
+both are served from one origin (the deployed container).
 """
 
 from fastapi.testclient import TestClient

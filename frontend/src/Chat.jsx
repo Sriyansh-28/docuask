@@ -160,6 +160,7 @@ export default function Chat({ doc, onReset }) {
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Ask a question…"
+          maxLength={1000}
           className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none transition focus:border-slate-400 focus:bg-white"
         />
         <button

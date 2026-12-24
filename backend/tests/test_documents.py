@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 
 from app.main import MAX_UPLOAD_BYTES, app
+from smoke import make_pdf
 
 client = TestClient(app)
 
@@ -91,3 +92,48 @@ def test_oversize_text_is_rejected():
 def test_unknown_document_returns_404():
     response = client.get("/documents/does-not-exist")
     assert response.status_code == 404
+
+
+def _upload_pdf(data: bytes):
+    return client.post("/documents", files={"file": ("a.pdf", data, "application/pdf")})
+
+
+def test_text_is_read_from_every_page_of_a_pdf():
+    pages = ["The warranty lasts 24 months.", "Filters must be replaced every 90 days."]
+    response = _upload_pdf(make_pdf(pages))
+    assert response.status_code == 201
+    assert response.json()["num_chars"] == len("\n".join(pages))
+
+    document_id = response.json()["document_id"]
+    question = {"document_id": document_id, "question": "How often are filters replaced?"}
+    assert "90 days" in client.post("/ask", json=question).json()["source_passage"]
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        (b"/F1 3 0 R", b"/F1 99 0 R"),  # the font is missing
+        (b"/Length", b"/Filter /Nonsense /Length"),  # an unknown kind of compression
+        (b"/Pages 2 0 R", b"/Pages 7     "),  # the page list is a number
+    ],
+)
+def test_damaged_pdf_never_causes_a_server_error(damage):
+    response = _upload_pdf(make_pdf(["The warranty lasts 24 months."]).replace(*damage))
+    # Reading what is left is fine too. Crashing is not.
+    assert response.status_code in (201, 400), response.text
+    if response.status_code == 400:
+        assert "PDF" in response.json()["detail"]
+
+
+def test_text_without_a_single_word_is_refused():
+    response = client.post("/documents", data={"text": "!!! ??? ... ---"})
+    assert response.status_code == 400
+    assert "text" in response.json()["detail"]
+
+
+def test_length_limit_counts_characters_not_bytes():
+    """The web page sends multipart forms, which cap one field at 1 MB by default."""
+    text = "वारंटी " * 60_000  # 420,000 characters, 1.1 MB
+    response = client.post("/documents", files={"text": (None, text)})
+    assert response.status_code == 201, response.text
+    assert response.json()["num_chars"] == len(text)

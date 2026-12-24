@@ -1,0 +1,12 @@
+# Free deployment on Render: New > Blueprint > choose this repository.
+services:
+  - type: web
+    name: docuask
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      # A free Groq key, for written answers. Render asks for it once, when the
+      # service is created. Leave it empty to quote the document instead.
+      - key: LLM_API_KEY
+        sync: false
