@@ -214,14 +214,17 @@ the app without its database, measured with
 
 | Case | Peak memory |
 |---|---|
-| Nothing uploaded | 176 MB |
-| One document, 100,000 characters | 187 MB |
-| One document at the limit, 600,000 characters | 299 MB |
-| Same size, every word different | 322 MB |
-| Same size, as a 200-page PDF | 299 MB |
-| Eight at the limit, one after another | 362 MB |
-| Eight at the limit, all at once | 403 MB |
-| Eight PDFs at the limit, all at once | 389 MB |
+| Nothing uploaded | 96 MB |
+| One document, 100,000 characters | 243 MB |
+| One document at the limit, 600,000 characters | 279 MB |
+| Same size, every word different | 118 MB |
+| Same size, as a 200-page PDF | 255 MB |
+| Eight at the limit, one after another | 268 MB |
+| Eight at the limit, all at once | 331 MB |
+| Eight PDFs at the limit, all at once | 313 MB |
+
+A single document is measured until its search by meaning is ready. The one where
+every word is different isn't English, so the model is never loaded for it.
 
 - An upload can be at most 10 MB, and a question at most 1,000 characters. Larger
   requests are refused before they are read.
