@@ -205,14 +205,14 @@ the app without its database, measured with
 
 | Case | Peak memory |
 |---|---|
-| Nothing uploaded | 163 MB |
-| One document, 100,000 characters | 175 MB |
-| One document at the limit, 600,000 characters | 288 MB |
-| Same size, every word different | 311 MB |
-| Same size, as a 200-page PDF | 288 MB |
-| Eight at the limit, one after another | 353 MB |
-| Eight at the limit, all at once | 348 MB |
-| Eight PDFs at the limit, all at once | 375 MB |
+| Nothing uploaded | 176 MB |
+| One document, 100,000 characters | 187 MB |
+| One document at the limit, 600,000 characters | 299 MB |
+| Same size, every word different | 322 MB |
+| Same size, as a 200-page PDF | 299 MB |
+| Eight at the limit, one after another | 362 MB |
+| Eight at the limit, all at once | 403 MB |
+| Eight PDFs at the limit, all at once | 389 MB |
 
 - An upload can be at most 10 MB, and a question at most 1,000 characters. Larger
   requests are refused before they are read.
