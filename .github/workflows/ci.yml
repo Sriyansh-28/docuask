@@ -32,6 +32,14 @@ jobs:
 
       - run: pip install -r backend/requirements-dev.txt
       - run: ruff check .
+      - uses: actions/cache@v5
+        with:
+          path: |
+            backend/model
+            eval/.cache/*.npz
+          key: vectors-${{ hashFiles('backend/app/embed.py', 'backend/app/parsing.py', 'eval/questions.csv', 'eval/corpus/**') }}
+      - run: python -m app.embed
+        working-directory: backend
       - run: pytest
         working-directory: backend
         env:
@@ -95,6 +103,8 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
 
       - run: pip install -r backend/requirements.txt
+      - run: python -m app.embed
+        working-directory: backend
       - run: python -m app.migrate
         working-directory: backend
         env:

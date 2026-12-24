@@ -5,8 +5,10 @@ cd backend && python ../scripts/memory.py
 Needs DATABASE_URL, the address of a Postgres that `python -m app.migrate` has
 set up. Its memory isn't counted: on a free host it runs somewhere else.
 
-Starts a fresh server for each case, uploads documents, asks one question about
-each, and prints the most memory the server ever held.
+Starts a fresh server for each case, uploads documents and asks about each one
+right away, which searches by keyword. For a single document it then waits until
+search by meaning is ready and asks again. Prints the most memory the server ever
+held.
 """
 
 import os
@@ -54,7 +56,13 @@ def run(texts: list[str], together: bool, pdf: bool = False) -> int:
                 visitor.upload_pdf(as_pages(text)) if pdf else visitor.upload(text)
             )
             if status == 201:
-                status, reply = visitor.ask(reply["document_id"], text[5000:5060])
+                document = reply["document_id"]
+                status, reply = visitor.ask(document, text[5000:5060])
+                if len(texts) == 1:
+                    state = visitor.wait_until_prepared(document, 600)
+                    if state["search"] == "preparing":
+                        failures.append(state)
+                    status, reply = visitor.ask(document, text[5000:5060])
             if status != 200:
                 failures.append(reply)
 

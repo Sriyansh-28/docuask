@@ -1,4 +1,4 @@
-"""Search indexes kept in memory, so that a second question is quick.
+"""Keyword indexes kept in memory, so that a second question is quick.
 
 The documents themselves are in Postgres. This only holds what was used last,
 and drops the oldest once the texts together pass ``max_total_chars``. Without
@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from .parsing import Chunk
-from .retrieval import DocumentIndex
+from .retrieval import KeywordIndex
 
 MAX_INDEXED_CHARS = int(os.getenv("MAX_INDEXED_CHARS", "1200000"))
 
@@ -25,7 +25,7 @@ MAX_INDEXED_CHARS = int(os.getenv("MAX_INDEXED_CHARS", "1200000"))
 @dataclass
 class IndexedDocument:
     chunks: list[Chunk]
-    index: DocumentIndex
+    index: KeywordIndex
 
     @property
     def num_chars(self) -> int:

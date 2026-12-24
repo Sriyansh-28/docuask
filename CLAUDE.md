@@ -8,10 +8,10 @@ Upload a document, ask questions, get answers with the source passage. This file
 ## Where it stands
 
 - Documents live in Postgres, in a guest workspace that lasts 24 hours. Row-level security keeps visitors apart (`backend/app/migrations/001_workspaces.sql`). There are no accounts.
-- Search indexes are built in memory and cached (`backend/app/store.py`). The cache knows nothing about visitors, so ask the database whose document it is before using it.
+- English documents are searched by meaning: bge-small-en-v1.5 on ONNX Runtime, exact vector search in pgvector. A background job (`backend/app/background.py`) makes the vectors. It resumes when the visitor's page asks for the progress, so it never has to look through other workspaces.
+- Until then, and for other languages, it searches by keyword. Those indexes are cached in memory (`backend/app/store.py`). The cache knows nothing about visitors, so ask the database whose document it is before using it.
 - It has never run on Neon or Render, only on local Postgres and in CI.
-- Search (`backend/app/retrieval.py`) averages BM25 and cosine similarity over TF-IDF. There is no embedding model.
-- **The match score is relative.** Both scores are rescaled to 0-1 for every question, so the best passage gets close to 1 even when the document has no answer. Asked "What is the capital of Mongolia?" about this repo's own docs, it scored 1.0. A question the docs do answer scored 0.95. So it can't be used to decide when to refuse. `python eval/score.py` measures how badly it separates the two.
+- **The score is now a real similarity.** The old one was rescaled for every question, so it was high even without an answer. The new one is the cosine between question and passage. `python eval/score.py` measures how well it tells answerable questions from the others. Phase 4 can use it to refuse. A keyword search has no score.
 - Answers come from a free LLM, or are quoted from the document if there is no key or the call fails. Keep that fallback.
 - The Groq model was changed because the old one was shut down. The new one has only been tested against a local stand-in, not the real API: that needs a key. There are no Gemini or OpenRouter presets any more. OpenRouter's model was gone, and Gemini's free tier may learn from visitors' documents.
 
@@ -22,6 +22,7 @@ Upload a document, ask questions, get answers with the source passage. This file
 - Tests: `cd backend && pytest` (starts its own Postgres unless `TEST_DATABASE_URL` is set)
 - Tables: `python -m app.migrate`. Add a new file in `backend/app/migrations/`, never change one that was applied.
 - Lint: `ruff check .` and `cd frontend && npm run lint`
+- Search model: `cd backend && python -m app.embed` (once, 34 MB)
 - Search quality: `python eval/score.py` (add `--readme` to update the table in the README)
 - Smoke test: `python scripts/smoke.py <url>` (add `--fill` to push the memory limits)
 - Memory: `cd backend && python ../scripts/memory.py` (Linux only, needs `DATABASE_URL`)
@@ -50,7 +51,7 @@ About 60 answerable and 15 unanswerable questions per domain. Mark each one as u
 
 Done when tests prove workspace A can't read, search or delete B's data, including with the filter removed from the query.
 
-**3. Better search, one step at a time.** Embeddings in pgvector, then Postgres full-text search, then rank fusion of the two. Measure each step on the eval set and drop any that doesn't help. Keep the table of what was tried.
+**3. Better search, one step at a time.** *Built. Full-text search and rank fusion were measured and dropped, see `eval/README.md`.* Embeddings in pgvector, then Postgres full-text search, then rank fusion of the two. Measure each step on the eval set and drop any that doesn't help. Keep the table of what was tried.
 - Sriyansh's older repo, https://github.com/Sriyansh-28/Hybrid-AI-System-for-Document-Q-A, already has rank fusion (`_reciprocal_rank_fusion` in `hybrid_ai_system/retriever.py`) and the scoring functions (`compute_mrr` and `compute_recall_at_k` in `hybrid_ai_system/utils.py`), with tests. Start from those. Don't bring over its embedding class: it needs PyTorch, which is too heavy for the free server.
 - Use a small ONNX model on the server. Gemini's free tier may use what you send to improve Google's products, so visitors' documents must never go there.
 - The free server is slow and has 512 MB. Measure the model's memory first. Embed in a background job with a progress bar, and let it resume after a restart.

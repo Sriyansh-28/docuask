@@ -50,6 +50,9 @@ export const uploadText = (text) => postDocument("text", text);
 /** GET /documents → { documents: [...], expires_at } of this visitor. */
 export const getDocuments = () => request("/documents");
 
+/** GET /documents/{id} → also says how far the search is prepared. */
+export const getDocument = (documentId) => request(`/documents/${documentId}`);
+
 /** DELETE /documents/{id}, with its questions and answers. */
 export const deleteDocument = (documentId) =>
   request(`/documents/${documentId}`, { method: "DELETE" });

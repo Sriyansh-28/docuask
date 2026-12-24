@@ -8,30 +8,36 @@
 Keep the final half for the end. Looking at it while changing the search would
 make its score mean nothing.
 
-It scores the code in backend/app, without an LLM, so it is free and gives the
-same numbers every time. A question about a contract searches that contract. A
-question about devices or support searches all pages of that domain at once.
+It scores the search in backend/app, without an LLM, so it is free. Download the
+model first (python -m app.embed, in backend/). The vectors are kept in
+eval/.cache, so only the first run takes a few minutes. A question about a
+contract searches that contract. A question about devices or support searches all
+pages of that domain at once.
 """
 
 import argparse
 import csv
+import hashlib
 import math
 import os
 import random
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 README = HERE.parent / "README.md"
+CACHE = HERE / ".cache"
 sys.path.insert(0, str(HERE.parent / "backend"))
 os.environ["LLM_API_KEY"] = ""  # no LLM calls
 
-from app.answer import answer_question  # noqa: E402
+import numpy as np  # noqa: E402
+
+from app import embed  # noqa: E402
+from app.answer import PASSAGES, Hit, answer_question  # noqa: E402
 from app.parsing import chunk_document  # noqa: E402
-from app.retrieval import DocumentIndex  # noqa: E402
 
 DOMAINS = ("contracts", "devices", "support")
 K = 5
@@ -52,6 +58,8 @@ class Question:
 
 @dataclass
 class Chunk:
+    """A passage, and which document it is from. Otherwise like the app's own."""
+
     document: str
     start: int
     end: int
@@ -133,33 +141,70 @@ def first_hit(ranking: list[int], chunks: list[Chunk], places: list) -> int | No
     return None
 
 
-def score_collection(questions: list[Question], documents: dict[str, str]) -> Iterator[Result]:
+class Vectors:
+    """A model, with every vector it ever made kept on disk. By default the app's."""
+
+    def __init__(self, name: str = embed.FILES[0][2][:12], load: Callable | None = None) -> None:
+        if load is None and not embed.available():
+            sys.exit("Download the model first: cd backend && python -m app.embed")
+        CACHE.mkdir(exist_ok=True)
+        self.path = CACHE / f"{name}.npz"
+        self.load = load or (lambda: embed.Embedder(threads=os.cpu_count() or 1))
+        self.known = dict(np.load(self.path)) if self.path.is_file() else {}
+        self.model = None
+
+    def _get(self, kind: str, text: str) -> np.ndarray:
+        key = hashlib.sha256(f"{kind}:{text}".encode()).hexdigest()
+        if key not in self.known:
+            if self.model is None:
+                self.model = self.load()
+            self.known[key] = getattr(self.model, kind)(text)
+        return self.known[key]
+
+    def passages(self, texts: list[str]) -> np.ndarray:
+        return np.stack([self._get("passage", text) for text in texts])
+
+    def question(self, text: str) -> np.ndarray:
+        return self._get("question", text)
+
+    def save(self) -> None:
+        if self.model is not None:
+            np.savez(self.path, **self.known)
+
+
+def score_collection(
+    questions: list[Question], documents: dict[str, str], vectors: Vectors
+) -> Iterator[Result]:
     chunks = make_chunks(documents)
-    texts = [c.text for c in chunks]
-    index = DocumentIndex(texts)
+    matrix = vectors.passages([c.text for c in chunks])
     for question in questions:
-        ranking = [i for i, _ in index.search(question.text, k=MRR_DEPTH)]
-        answer = answer_question(question.text, texts, index)
+        # What db.search_by_meaning does in Postgres. A test checks that the two agree.
+        closeness = matrix @ vectors.question(question.text)
+        ranking = np.argsort(-closeness, kind="stable")[:MRR_DEPTH].tolist()
+        hits = [Hit(i, chunks[i], float(closeness[i])) for i in ranking]
+        answer = answer_question(question.text, hits[:PASSAGES])
         yield Result(
             question=question,
             rank=first_hit(ranking, chunks, find_evidence(question, documents)),
             # The app has no way to refuse yet. When it gets one, it has to say so here.
             answered=bool(answer.text) and not getattr(answer, "refused", False),
-            score=answer.score,
+            score=hits[0].score,
         )
 
 
 def run(questions: list[Question]) -> list[Result]:
     results = []
+    vectors = Vectors()
     for domain in DOMAINS:
         asked = [q for q in questions if q.domain == domain]
         documents = load_documents(domain)
         if domain == "contracts":
             for name in sorted({q.document for q in asked}):
                 own = [q for q in asked if q.document == name]
-                results += score_collection(own, {name: documents[name]})
+                results += score_collection(own, {name: documents[name]}, vectors)
         elif asked:
-            results += score_collection(asked, documents)
+            results += score_collection(asked, documents, vectors)
+    vectors.save()
     return results
 
 
@@ -227,7 +272,7 @@ def report(results: list[Result], questions: list[Question], part: str) -> str:
         "",
         f"Questions checked by hand: **{checked} of {len(questions)}**.",
         "",
-        "The match score is higher for a question with an answer than for one without in "
+        "The best passage is closer to a question with an answer than to one without in "
         f"{separation(with_answer, without):.0%} of pairs ({low:.0%} to {high:.0%}). "
         "A coin flip gives 50%.",
     ]

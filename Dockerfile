@@ -13,13 +13,13 @@ RUN npm run build            # outputs /fe/dist
 FROM python:3.12-slim
 WORKDIR /app
 
-# faiss-cpu needs OpenMP when it runs.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+
+# The search model, 34 MB. On its own, so that a change in the app doesn't
+# download it again.
+COPY backend/app/__init__.py backend/app/embed.py ./app/
+RUN python -m app.embed
 
 COPY backend/app ./app
 COPY --from=frontend /fe/dist ./static

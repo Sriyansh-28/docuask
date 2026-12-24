@@ -20,15 +20,20 @@ keeps visitors apart, all runnable with one command and deployable as a single c
 - **Upload & parse** — drag-and-drop a PDF or paste text; the backend extracts
   (pypdf) and chunks it. Encrypted / broken / non-PDF /
   empty / oversize inputs all fail with a clear, friendly message.
-- **Any language** — search splits words in any script. Only English has been
-  looked at closely so far, and no quality has been measured yet.
+- **Search by meaning** — a small model turns every passage into a vector, and
+  Postgres finds the closest ones to the question. The model runs on the server
+  itself, so no document is sent anywhere for this. How well it works is
+  [measured](#answer-quality).
+- **Any language** — other languages than English are searched by keyword, in any
+  script. Quality has only been measured in English.
 - **Private workspaces, no sign-up** — a signed cookie gives every visitor their
   own workspace for 24 hours. Postgres itself hides everybody else's rows, see
   [Who can see what](#who-can-see-what).
 - **Chat with sources** — every answer shows the passage it was drawn from, with
   its page number, so the retrieval is transparent.
-- **Hybrid retrieval** — BM25 (`rank_bm25`) combined with a FAISS cosine search
-  over TF-IDF vectors; deliberately lightweight, no heavyweight model.
+- **Ready at once** — a free server needs minutes to prepare a long document, so
+  that happens in the background, with a progress bar. Until then questions are
+  answered by a keyword search. After a restart it goes on where it stopped.
 - **Optional LLM answers (free)** — set `LLM_API_KEY` to a free
   [Groq](https://console.groq.com/keys) key, and answers are written from the
   retrieved passages (the source passage is still shown). Without a key, or when
@@ -56,6 +61,7 @@ Use Python 3.12. The pinned packages don't install on 3.13 or newer.
 ```bash
 cd backend
 pip install -r requirements-dev.txt
+python -m app.embed             # once: download the search model, 34 MB
 python ../scripts/dev.py        # http://localhost:8000
 ```
 
@@ -81,7 +87,7 @@ cd frontend && npm run lint && npm run build  # lint and build the web page
 ```
 
 The suite runs against a real Postgres. It covers what one visitor can see of
-another, uploads that work and uploads that fail, documents in other languages,
+another, search by meaning and its background job, uploads that work and uploads that fail, documents in other languages,
 retrieval and `/ask`, the LLM call (against a local stand-in, because CI has no
 key), `/feedback`, `/stats`, and the limits. CI runs all of this on every push. It then starts the container with 512 MB of memory and runs
 [`scripts/smoke.py`](./scripts/smoke.py) against it, and measures the memory table
@@ -159,26 +165,29 @@ set `PORT`, `DATABASE_URL` and `SESSION_SECRET` (at least 32 random characters).
 
 ## Answer quality
 
-This is how today's search scores, before any work to improve it. The questions
-are about 20 commercial contracts, 56 FDA pages on medical devices and 120 US
+The questions are about 20 commercial contracts, 56 FDA pages on medical devices and 120 US
 government service pages.
 
 <!-- eval:start -->
 | Domain (tuning half) | Recall@5 | MRR | Answers when it should refuse |
 |---|---|---|---|
-| Contracts | 20/30 = 67% (49% to 81%) | 0.55 (0.41 to 0.70) | 8/8 = 100% (68% to 100%) |
-| Devices | 20/31 = 65% (47% to 79%) | 0.44 (0.30 to 0.58) | 8/8 = 100% (68% to 100%) |
-| Support | 27/30 = 90% (74% to 97%) | 0.71 (0.59 to 0.83) | 8/8 = 100% (68% to 100%) |
+| Contracts | 27/30 = 90% (74% to 97%) | 0.64 (0.51 to 0.77) | 8/8 = 100% (68% to 100%) |
+| Devices | 28/31 = 90% (75% to 97%) | 0.67 (0.55 to 0.79) | 8/8 = 100% (68% to 100%) |
+| Support | 28/30 = 93% (79% to 98%) | 0.76 (0.64 to 0.88) | 8/8 = 100% (68% to 100%) |
 
 Questions checked by hand: **0 of 225**.
 
-The match score is higher for a question with an answer than for one without in 56% of pairs (45% to 68%). A coin flip gives 50%.
+The best passage is closer to a question with an answer than to one without in 82% of pairs (74% to 91%). A coin flip gives 50%.
 <!-- eval:end -->
 
 - **Recall@5**: how often the answer is in the first five passages. The app shows
   the first one and gives three to the LLM.
 - **MRR**: 1 if the first passage has the answer, 1/2 if the second does, and so
   on, or 0 if it is not in the first ten.
+- Before, the search went by keyword (BM25 and TF-IDF). On the same questions it had
+  a Recall@5 of 67%, 65% and 90%, and an MRR of 0.57 over all three domains. The
+  [table of everything that was tried](./eval/README.md#what-was-tried) also has
+  what didn't help: full-text search, and mixing both kinds of search.
 - **Answers when it should refuse**: these questions have no answer in the
   documents. The app has no way to refuse yet, so it always answers.
 - In brackets is the 95% interval. With this few questions it is wide, so small
@@ -199,7 +208,7 @@ table is out of date. The questions, the sources and their licences are in
 
 ## Limits
 
-The search index is built in memory, so the size of a document is capped. This is
+The keyword index is built in memory, so the size of a document is capped. This is
 the app without its database, measured with
 `python ../scripts/memory.py` from `backend/`, on Linux with Python 3.12. CI measures it again on every push:
 
@@ -217,7 +226,7 @@ the app without its database, measured with
 - An upload can be at most 10 MB, and a question at most 1,000 characters. Larger
   requests are refused before they are read.
 - A document can have at most 600,000 characters of text (`MAX_TEXT_CHARS`).
-- The server keeps the indexes of 1,200,000 characters in memory
+- The server keeps the keyword indexes of 1,200,000 characters in memory
   (`MAX_INDEXED_CHARS`). After that it drops the ones used longest ago, and builds
   them again when they are needed.
 - A workspace gets 30 uploads and 100 questions in its 24 hours, and holds
@@ -233,10 +242,12 @@ docuask/
       main.py           # API: /health, /documents, /ask, /feedback, /stats
       limits.py         # how much one request may send
       parsing.py        # PDF/text extraction + chunking
-      retrieval.py      # BM25 + FAISS (TF-IDF) hybrid index
+      embed.py          # the model that turns text into vectors
+      background.py     # prepares documents for search by meaning
+      retrieval.py      # keyword search, the fallback
       generate.py       # optional written answers from a free LLM
-      answer.py         # search, then write or quote the answer
-      store.py          # search indexes kept in memory
+      answer.py         # from the passages to an answer
+      store.py          # keyword indexes kept in memory
       db.py             # everything in Postgres, one workspace at a time
       visitors.py       # the signed cookie
       migrate.py        # creates the tables and the app's role
@@ -259,7 +270,7 @@ docuask/
 
 - **Frontend:** React + Vite + Tailwind CSS
 - **Backend:** FastAPI (Python)
-- **Retrieval:** BM25 + FAISS over TF-IDF
+- **Search:** bge-small-en-v1.5 on ONNX Runtime, pgvector, and BM25 as the fallback
 - **Database:** Postgres with row-level security
 - **Tests:** pytest
 - **CI:** GitHub Actions (tests, build, and the container run in 512 MB)

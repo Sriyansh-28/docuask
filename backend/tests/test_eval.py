@@ -5,7 +5,10 @@ from types import SimpleNamespace
 import pytest
 
 import score
+from app import embed
 from score import Chunk, Question, Result
+
+model_is_there = embed.available
 
 
 def question(**changes) -> Question:
@@ -113,6 +116,7 @@ def test_a_refusal_is_not_an_answer(monkeypatch):
     """Phase 4 will add refusals. The scorer already has to notice them."""
     asked = [question(id="x", text="xylophone", answerable=False)]
     monkeypatch.setattr(score, "load_documents", lambda domain: {"a": "Some words here."})
+    monkeypatch.setattr(embed, "available", model_is_there)
     assert [r.answered for r in score.run(asked)] == [True]
 
     refusal = SimpleNamespace(text="The document does not say.", refused=True, score=0.0)
@@ -123,7 +127,8 @@ def test_a_refusal_is_not_an_answer(monkeypatch):
 # --- the README ---
 
 
-def test_the_readme_shows_the_current_result(questions):
+def test_the_readme_shows_the_current_result(questions, monkeypatch):
+    monkeypatch.setattr(embed, "available", model_is_there)
     results = score.run([q for q in questions if q.part == "tuning"])
     table = score.report(results, questions, "tuning")
     shown = score.readme_block(score.README.read_text(encoding="utf-8"))

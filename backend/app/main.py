@@ -17,8 +17,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import __version__, db, generate, visitors
-from .answer import answer_question
+from . import __version__, db, embed, generate, visitors
+from .answer import PASSAGES, Hit, answer_question
+from .background import preparer
 from .db import LimitReached, WorkspaceGone
 from .limits import MAX_UPLOAD_BYTES, LimitBody, UploadRoute, too_large
 from .parsing import (
@@ -28,7 +29,7 @@ from .parsing import (
     has_words,
     storable,
 )
-from .retrieval import DocumentIndex
+from .retrieval import KeywordIndex, is_english
 from .store import IndexedDocument, cache
 
 logger = logging.getLogger("docuask")
@@ -86,6 +87,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     cleaner.start()
     yield
     stop.set()
+    await run_in_threadpool(preparer.stop)
     await run_in_threadpool(cleaner.join, 5)
     await run_in_threadpool(db.close)
 
@@ -153,7 +155,12 @@ app.add_middleware(
 async def health() -> dict[str, object]:
     """Liveness probe. Also reports the running version and whether LLM answer
     generation is configured, which makes deploys easy to verify."""
-    return {"status": "ok", "version": __version__, **generate.status()}
+    return {
+        "status": "ok",
+        "version": __version__,
+        "search_by_meaning": embed.available(),
+        **generate.status(),
+    }
 
 
 def _looks_like_pdf(file: UploadFile) -> bool:
@@ -232,25 +239,44 @@ async def _ingest(
 
     filename = storable(file.filename)[:200] if file is not None else None
     chunks = chunk_document(text, has_pages=file is not None)
+    english = await run_in_threadpool(is_english, text)
     document_id = await run_in_threadpool(
-        db.add_document, workspace_id, chunks, len(text), filename
+        db.add_document, workspace_id, chunks, len(text), filename, english
     )
     logger.info("Ingested document %s (%d chunks, %d chars)", document_id, len(chunks), len(text))
-    return describe(
-        {"id": document_id, "filename": filename, "num_chunks": len(chunks), "num_chars": len(text)}
-    )
+    document = {
+        "id": document_id,
+        "filename": filename,
+        "num_chunks": len(chunks),
+        "num_chars": len(text),
+        "english": english,
+        "prepared": 0,
+    }
+    return describe(workspace_id, document)
 
 
 app.include_router(uploads)
 
 
-def describe(document: dict) -> dict[str, object]:
+def search_mode(document: dict) -> str:
+    if not document["english"] or not embed.available():
+        return "keywords"
+    return "meaning" if document["prepared"] == document["num_chunks"] else "preparing"
+
+
+def describe(workspace_id: UUID, document: dict) -> dict[str, object]:
+    """What the page shows. Asking also makes sure that the preparing goes on."""
+    mode = search_mode(document)
+    if mode == "preparing":
+        preparer.add(workspace_id, document["id"])
     return {
         "document_id": str(document["id"]),
         "filename": document["filename"],
         "num_chunks": document["num_chunks"],
         "num_chars": document["num_chars"],
-        "status": "ready",
+        "status": "ready",  # questions work from the start, by keyword at first
+        "search": mode,
+        "prepared_chunks": document["prepared"],
     }
 
 
@@ -261,7 +287,10 @@ def list_documents(workspace_id: UUID | None = Depends(visitor)) -> dict[str, ob
         documents, expires_at = db.list_documents(workspace_id)
     except WorkspaceGone:
         return {"documents": [], "expires_at": None}
-    return {"documents": [describe(d) for d in documents], "expires_at": expires_at.isoformat()}
+    return {
+        "documents": [describe(workspace_id, d) for d in documents],
+        "expires_at": expires_at.isoformat(),
+    }
 
 
 @app.get("/documents/{document_id}")
@@ -272,7 +301,7 @@ def get_document(
     document = db.get_document(workspace_id, existing_id(document_id))
     if document is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    return describe(document)
+    return describe(workspace_id, document)
 
 
 @app.delete("/documents/{document_id}", status_code=204)
@@ -289,8 +318,8 @@ class AskRequest(BaseModel):
     question: str = Field(max_length=1000)
 
 
-def _indexed(workspace_id: UUID | None, document_id: UUID) -> IndexedDocument:
-    """The search index of a document. Check first whose document it is."""
+def _keyword_index(workspace_id: UUID | None, document_id: UUID) -> IndexedDocument:
+    """The keyword index of a document. Check first whose document it is."""
     document = cache.get(document_id)
     if document is None:
         with _heavy_work:
@@ -301,9 +330,23 @@ def _indexed(workspace_id: UUID | None, document_id: UUID) -> IndexedDocument:
                     raise WorkspaceGone
                 # Before building, because that is when the most memory is needed.
                 cache.make_room(chunks[-1].end)
-                document = IndexedDocument(chunks, DocumentIndex([c.text for c in chunks]))
+                document = IndexedDocument(chunks, KeywordIndex([c.text for c in chunks]))
                 cache.put(document_id, document)
     return document
+
+
+def _search(workspace_id: UUID | None, document: dict, question: str) -> list[Hit]:
+    if search_mode(document) == "meaning":
+        vector = embed.get_embedder().question(question)
+        hits = db.search_by_meaning(workspace_id, document["id"], vector, PASSAGES)
+        if not hits:  # deleted a moment ago
+            raise WorkspaceGone
+        return hits
+    indexed = _keyword_index(workspace_id, document["id"])
+    return [
+        Hit(position, indexed.chunks[position])
+        for position in indexed.index.search(question, PASSAGES)
+    ]
 
 
 @app.post("/ask")
@@ -314,14 +357,14 @@ def ask(req: AskRequest, workspace_id: UUID | None = Depends(visitor)) -> dict[s
         raise HTTPException(status_code=400, detail="Question must not be empty.")
 
     document_id = existing_id(req.document_id)
-    if not db.start_question(workspace_id, document_id):
+    document = db.start_question(workspace_id, document_id)
+    if document is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    document = _indexed(workspace_id, document_id)
 
-    # Building the index happens once, so it isn't part of the measured time. No
-    # database connection is held here, because the LLM can take a while.
     start = time.perf_counter()
-    answer = answer_question(question, [c.text for c in document.chunks], document.index)
+    hits = _search(workspace_id, document, question)
+    # No database connection is held here, because the LLM can take a while.
+    answer = answer_question(question, hits)
     latency_ms = int((time.perf_counter() - start) * 1000)
 
     text = storable(answer.text)
@@ -329,18 +372,18 @@ def ask(req: AskRequest, workspace_id: UUID | None = Depends(visitor)) -> dict[s
     if interaction_id is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
 
-    source = document.chunks[answer.passage]
+    best = hits[0]
     return {
         "interaction_id": str(interaction_id),
         "document_id": str(document_id),
         "question": question,
         "answer": text,
         "generated": answer.generated,
-        "source_passage": source.text,
-        "first_page": source.first_page,
-        "last_page": source.last_page,
-        "chunk_index": answer.passage,
-        "score": round(answer.score, 4),
+        "source_passage": best.chunk.text,
+        "first_page": best.chunk.first_page,
+        "last_page": best.chunk.last_page,
+        "chunk_index": best.position,
+        "score": None if best.score is None else round(best.score, 4),
         "latency_ms": latency_ms,
     }
 

@@ -17,7 +17,8 @@ import pytest
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-from app import db
+from app import db, embed
+from app.background import preparer
 from app.migrate import ROLE, migrate
 from app.store import cache
 
@@ -68,6 +69,10 @@ def owner_url(server_url):
                 sql.Identifier(name), sql.Identifier(OWNER)
             )
         )
+    with psycopg.connect(make_conninfo(server_url, dbname=name), autocommit=True) as admin:
+        # Plain Postgres only lets a superuser do this. Hosts such as Neon also
+        # let the owner of the database.
+        admin.execute("create extension vector")
     url = make_conninfo(server_url, dbname=name, user=OWNER, password=PASSWORD)
     assert migrate(url, PASSWORD), "nothing was created"
     yield url
@@ -95,5 +100,9 @@ def admin(server_url, owner_url):
 def empty_database(admin, app_url, monkeypatch):
     """Every test starts without any workspace."""
     monkeypatch.setenv("DATABASE_URL", app_url)
+    # Most tests search by keyword, so that they don't have to wait for the
+    # model. test_meaning.py switches it on again.
+    monkeypatch.setattr(embed, "available", lambda: False)
+    preparer.stop()
     admin.execute("delete from workspaces")
     cache.clear()
