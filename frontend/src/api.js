@@ -11,7 +11,7 @@ async function errorDetail(res) {
   } catch {
     // fall through to a generic message
   }
-  return `Upload failed (HTTP ${res.status}).`;
+  return `Something went wrong (HTTP ${res.status}).`;
 }
 
 /** GET /health → returns the status string ("ok"). */
