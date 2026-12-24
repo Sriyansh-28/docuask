@@ -1,0 +1,101 @@
+Wireless Medical Devices
+On this page:
+Description
+Coordination with Federal Communications Commission (FCC)
+Benefits and Risks
+Information for Patients
+Information for Health Care Facilities: Risk Management
+Information for RF Wireless Developers and Manufacturers
+RF Wireless Coexistence Challenges
+Regulations
+FDA Recognized Standards Related to Wireless Medical Devices
+Industry Guidance and Guides
+Reporting Problems to FDA
+Description
+Radio frequency (RF) wireless medical devices perform at least one function that utilizes wireless RF communication such as Wi-Fi, Bluetooth, and cellular/mobile phone to support health care delivery. Examples of functions that can utilize wireless technology include controlling and programming a medical device, monitoring patients remotely, or transferring patient data from the medical device to another platform such as a cell phone. As RF wireless technology continues to evolve, this technology will increasingly be incorporated into the design of medical devices.
+Examples of areas that utilize RF wireless technology include:
+Wireless Medical Telemetry
+Radio frequency Identification (RFID)
+Coordination with Federal Communications Commission (FCC)
+The Federal Communications Commission (FCC) oversees the use of the public Radio Frequency (RF) spectrum within which RF wireless technologies operate. The FDA’s policies on wireless medical devices are coordinated with the FCC and provide medical device manufacturers with more predictability and a better understanding of regulatory requirements for medical devices that utilize these technologies.
+Joint Statement on Wireless Medical Devices - U.S. Food and Drug Administration, Federal Communications Commission
+For information on applicable FCC requirements for wireless medical devices, please refer to the following links:
+FCC: Equipment Authorization Approval Guide
+FCC: Rules and regulations for Title 47 (Telecommunications)
+FCC: Experimental Licensing
+FCC: Connect2Health FCC - charting the broadband future of health care
+FCC: Connect2HealthFCC - Wireless Health and Medical Devices Background
+All types of wireless technology face challenges coexisting in the same space. Mobile wireless equipment can transmit using either licensed radio spectrum or on an unlicensed basis in specified frequency bands. Licensed spectrum allows for exclusive, and in some cases non-exclusive, use of particular frequencies or channels in particular locations. Unlicensed radio frequency devices operating under FCC Part 15 rules are subject to the conditions that no “harmful interference” is caused and any interference from primary users of the frequency band must be accepted.
+The FCC’s Wireless Telecommunications Bureau (https://www.fcc.gov/general/wireless-telecommunications-bureau#block-menu-block-4) develops policies and service rules for licensed wireless services.
+The FCC's Office of Engineering and Technology supports the development of rules and procedures for unlicensed radio spectrum.
+The FDA recommends that you periodically consult the FCC website for new specifications and updated information.
+Benefits and Risks
+Incorporation of wireless technology in medical devices can have many benefits, including increasing patient mobility by eliminating wires that tether a patient to a medical bed, providing health care professionals the ability to remotely program devices, and providing the ability of physicians to remotely access and monitor patient data regardless of the location of the patient or physician (hospital, home, office, etc…). These benefits can greatly impact patient outcomes by allowing physicians access to real-time data on patients without the physician physically being in the hospital and allowing real-time adjustment of patient treatment. Remote monitoring can also help special populations such as seniors, through home monitoring of chronic diseases so that changes can be detected earlier before more serious consequences occur.
+Information for Patients
+The use of RF wireless technology can translate to advances in health care, and patients should be informed about the safe and effective use of these devices in the course of daily life.
+Because the airways are shared, the functioning of your wireless medical device may be affected (such as data loss or disruption) by other wireless devices near you. As with any medical device, if you have problems or questions, please consult the information provided by the manufacturer or contact your health care provider.
+Information for Health Care Facilities: Risk Management
+Most well-designed and maintained RF wireless medical devices perform adequately. However, the increasingly crowded RF environment and competition from non-medical wireless technology users could impact the performance of RF wireless medical devices. FDA recommends that health care facilities develop appropriate processes and procedures to assess and manage risks associated with the integration of RF wireless technology into medical systems.
+Health care facilities should also consider the following:
+Selection of wireless technology
+Quality of service
+Coexistence
+Security
+Electromagnetic Compatibility (EMC)
+The following FDA recognized standards can provide useful information:
+IEC 80001-1 Edition 1.0 2010-10, Application of Risk Management for IT - Networks Incorporating Medical Devices - Part 1: Roles, Responsibilities and Activities
+AAMI / ANSI / IEC 80001-1:2010, Application of Risk Management for IT Networks Incorporating Medical Devices - Part 1: Roles, Responsibilities and Activities
+IEC TR 80001-2-3 Edition 1.0 2012-07, Application of Risk Management for IT Networks Incorporating Medical Devices - Part 2-3: Guidance for Wireless Networks
+AAMI / ANSI / IEC TIR 80001-2-3:2012, Application of Risk Management for IT Networks Incorporating Medical Devices - Part 2-3: Guidance for Wireless Networks
+In addition, the FDA recommends that health care facilities periodically consult the FCC website for new specifications and updated information that may affect their wireless infrastructure.
+For additional information, please review FDA’s Recommendations for EMC/EMI in Healthcare Facilities.
+Information for Industry: RF Wireless Developers and Manufacturers
+Medical devices that incorporate wireless technology introduce some unique risks that should be addressed. The Radio Frequency Wireless Technology in Medical Devices provides recommendations to develop and support safe and effective wireless medical devices. Medical device manufacturers are encouraged to read this guidance, and review related recognized standards and guidance documents to help in the development, testing, regulatory submission and use of wirelessly enabled medical devices.
+The FDA recommends that manufacturers periodically consult the FCC website for new specifications and updated information. Mobile wireless equipment can also transmit on an unlicensed basis in frequency bands such as the Industrial, Scientific, Medical (ISM) bands. ISM bands include 900 MHz, 2.4 GHz, 5.2 GHz, and 5.8 GHz and are commonly used for cordless phones and wireless data network equipment.
+As wireless developers and device manufacturers increasingly utilize RF wireless technology, they should consider the following:
+Selection of wireless technology
+Quality of service
+Coexistence
+Security
+Electromagnetic Compatibility (EMC)
+RF Wireless Coexistence Challenges
+All wireless technologies face challenges coexisting in the same space. For example, devices operating under FCC Part 15 rules must accept any interference from primary users of the frequency band. (Note: FCC Part 15 is applicable to certain types of low-power, non-licensed radio transmitters and certain types of electronic equipment that emit RF energy unintentionally.) The Association for the Advancement of Medical Instrumentation (AAMI) TIR 69 - Risk Management of Radio-frequency Wireless Coexistence for Medical Devices and Systems and American National Standards Institute (ANSI) C63.27: Standard for Evaluation of Wireless Coexistence discuss testing and risk management for wireless medical device coexistence.
+Regulations
+The FDA regulates manufacturers of any electronic product through the Electronic Product Radiation Control (EPRC) and medical device provisions of federal law.
+Through federal law, the FDA has formally recognized several consensus standards related to RF wireless medical devices. When manufacturers submit pre-market notification to the FDA for device clearance or approval, declarations of conformity to these standards may eliminate the need for certain safety and effectiveness data. For more information see FDA's Standards Program (Medical Devices).
+FDA Recognized Standards Related to Wireless Medical Devices
+Below are several recognized standards related to RF wireless medical devices. For more information on recognized standards, go to the FDA Recognized Consensus Standards database.
+AAMI TIR 69: Association for the Advancement of Medical Instrumentation - Risk Management of Radio-frequency Wireless Coexistence for Medical Devices and Systems (2017)
+ANSI C63.27/D1.0: American National Standards Institute - Standard for Evaluation of Wireless Coexistence (2017)
+ISO 14117 (2012): Active implantable medical devices - Electromagnetic compatibility-EMC test protocols for implantable cardiac pacemakers, implantable cardioverter defibrillators and cardiac resynchronization devices
+Standards for risk management of IT Networks incorporating medical devices:
+IEC 80001-2-1 Edition 1.0 2012-07, Application of Risk Management for IT- Networks Incorporating Medical Devices - Part 2-1: Step-by-Step Risk Management of Medical IT-Networks - Practical Applications and Examples
+AAMI/ANSI/IEC TIR 80001-2-1 2012, Application of Risk Management for IT-Networks Incorporating Medical Devices - Part 2-1: Step-by-Step Risk Management of Medical IT-Networks; Practical Applications and Examples
+IEC TR 80001-2-2 Edition 1.0 2012-07, Application of Risk Management for IT Networks Incorporating Medical Devices - Part 2-2: Guidance for the Disclosure and Communication of Medical Device Security Needs, Risks and Controls
+AAMI/ANSI/IEC TIR 80001-2-2:2012, Application of Risk Management for IT Networks Incorporating Medical Devices - Part 2-2: Guidance for the Disclosure and Communication of Medical Device Security Needs, Risks and Controls
+IEC 80001-2-4 Edition 1.0 2012-11, Application of Risk Management for IT-Networks Incorporating Medical Devices -- Part 2-4: Application Guidance - General Implementation Guidance for Healthcare Delivery Organization
+AAMI/ANSI/IEC TIR 80001-2-4:2012, Application of Risk Management for IT-Networks Incorporating Medical Devices -- Part 2-4: General Implementation Guidance for Healthcare Delivery Organization
+IEC TR 80001-2-5 2014, Application of Risk Management for IT-Networks Incorporating Medical Devices - Part 2-5: Application Guidance - Guidance on Distributed Alarm Systems
+AAMI /ISO / TIR 80001-2-6: 2014, Application of Risk Management for IT Networks Incorporating Medical Devices – Part 2-6: Application Guidance – Guidance for Responsibility Agreements
+In addition, there are standards on electromagnetic compatibility (EMC) that relate to wireless medical devices:
+IEC 60601-1-2 Edition 3: 2007: Medical Electrical Equipment - Part 1-2: General Requirements for Safety - Collateral Standard: Electromagnetic Compatibility - Requirements and Tests
+IEC 60601-1-2 Edition 4.0:2014: Medical Electrical Equipment, Part 1-2: General Requirements for Basic Safety and Essential Performance – Collateral Standard: Electromagnetic Disturbances – Requirements and Tests
+AAMI/ANSI/IEC 60601-1-2: 2007/(R)2012: Medical Electrical Equipment - Part 1-2: General Requirements for Safety - Collateral Standard: Electromagnetic Compatibility - Requirements and Tests
+AAMI/ANSI/IEC 60601-1-2: 2014: Medical Electrical Equipment - Part 1-2: General Requirements for Safety - Collateral Standard: Electromagnetic Disturbances - Requirements and Tests
+AAMI TIR18: Association for the Advancement of Medical Instrumentation – Guidance on electromagnetic compatibility of medical devices in healthcare facilities (2010)
+ANSI/IEEE C63.18-2014 American National Standard Recommended Practice for an On-Site, Ad Hoc Test Method for Estimating Electromagnetic Immunity of Medical Devices to Radiated Radio-Frequency (RF) Emissions from RF Transmitters
+AIM Standard 7351731, Medical Electrical Equipment And System Electromagnetic Immunity Test For Exposure To Radio Frequency Identification Readers - An Aim Standard
+Industry Guidance and Guides
+Radio Frequency Wireless Technology in Medical Devices - Guidance for Industry and Food and Drug Administration Staff (2013)
+Cybersecurity in Medical Devices: Quality System Considerations and Content of Premarket Submissions - Guidance for Industry and Food and Drug Administration Staff (2023)
+Postmarket Management of Cybersecurity in Medical Devices – Guidance for Industry and Food and Drug Administration Staff (2016)
+Electromagnetic Compatibility Aspects of Medical Device Quality Systems - Inspection Guide
+Reporting Problems to FDA
+Prompt reporting of adverse events can help the FDA identify and better understand the risks associated with RF wireless medical devices. We encourage health care providers and patients who suspect a problem or hazardous event to file a voluntary report through MedWatch: The FDA Safety Information and Adverse Event Reporting Program.
+Health care personnel employed by facilities that are subject to Reporting Adverse Events (Medical Devices) requirements should follow the reporting procedures established by their facilities.
+Manufacturers, distributors, importers, and device user facilities (which include many health care facilities) must notify the FDA immediately upon discovery of any accidental radiation occurrence or radiation safety defect by Reporting Adverse Events (Medical Devices).
+Additional Information
+FDA: Electromagnetic Compatibility (EMC)
+Association for the Advancement of Medical Instrumentation: Wireless Technology
+American Hospital Association (AHA)
+American Society for Healthcare Engineering (ASHE)

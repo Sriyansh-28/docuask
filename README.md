@@ -115,6 +115,46 @@ Uploaded documents and the usage numbers are lost when it restarts.
 Any other Docker host works too: build the root [`Dockerfile`](./Dockerfile) and
 set `PORT`.
 
+## Answer quality
+
+This is how today's search scores, before any work to improve it. The questions
+are about 20 commercial contracts, 56 FDA pages on medical devices and 120 US
+government service pages.
+
+<!-- eval:start -->
+| Domain (tuning half) | Recall@5 | MRR | Answers when it should refuse |
+|---|---|---|---|
+| Contracts | 20/30 = 67% (49% to 81%) | 0.55 (0.41 to 0.70) | 8/8 = 100% (68% to 100%) |
+| Devices | 20/31 = 65% (47% to 79%) | 0.44 (0.30 to 0.58) | 8/8 = 100% (68% to 100%) |
+| Support | 27/30 = 90% (74% to 97%) | 0.71 (0.59 to 0.83) | 8/8 = 100% (68% to 100%) |
+
+Questions checked by hand: **0 of 225**.
+
+The match score is higher for a question with an answer than for one without in 56% of pairs (45% to 68%). A coin flip gives 50%.
+<!-- eval:end -->
+
+- **Recall@5**: how often the answer is in the first five passages. The app shows
+  the first one and gives three to the LLM.
+- **MRR**: 1 if the first passage has the answer, 1/2 if the second does, and so
+  on, or 0 if it is not in the first ten.
+- **Answers when it should refuse**: these questions have no answer in the
+  documents. The app has no way to refuse yet, so it always answers.
+- In brackets is the 95% interval. With this few questions it is wide, so small
+  differences mean nothing.
+
+What to keep in mind:
+
+- Claude, an AI, wrote the contract and device questions while looking at the
+  documents. People ask less precisely, so real questions are probably harder.
+  The support questions come from people, out of the doc2dial dataset.
+- A passage that answers a question but is not listed as evidence counts as a miss.
+- This measures search only, not the wording of answers written by an LLM.
+- The other half of the questions is kept for the end and has not been scored.
+
+Run it with `python eval/score.py`. CI runs it on every push and fails if this
+table is out of date. The questions, the sources and their licences are in
+[`eval/`](./eval/README.md).
+
 ## Limits
 
 The index is held in memory, so the size of a document is capped. Measured with
@@ -158,6 +198,7 @@ docuask/
     src/
       App.jsx           # layout + hash routing (Chat / Dashboard)
       DocumentUploader.jsx, Chat.jsx, Dashboard.jsx
+  eval/                 # questions, documents and the scorer
   scripts/              # smoke test and memory measurement
   Dockerfile            # single-image build (frontend + API)
   render.yaml           # free deployment on Render

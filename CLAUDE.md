@@ -10,7 +10,7 @@ Upload a document, ask questions, get answers with the source passage. This file
 - Documents live in memory (`backend/app/store.py`). They are lost on restart, and dropped when the server gets full.
 - No users. Anyone with a document's ID can ask about it.
 - Search (`backend/app/retrieval.py`) averages BM25 and cosine similarity over TF-IDF. There is no embedding model.
-- **The match score is relative.** Both scores are rescaled to 0-1 for every question, so the best passage gets close to 1 even when the document has no answer. Asked "What is the capital of Mongolia?" about this repo's own docs, it scored 1.0. A question the docs do answer scored 0.95. So it can't be used to decide when to refuse.
+- **The match score is relative.** Both scores are rescaled to 0-1 for every question, so the best passage gets close to 1 even when the document has no answer. Asked "What is the capital of Mongolia?" about this repo's own docs, it scored 1.0. A question the docs do answer scored 0.95. So it can't be used to decide when to refuse. `python eval/score.py` measures how badly it separates the two.
 - Answers come from a free LLM, or are quoted from the document if there is no key or the call fails. Keep that fallback.
 - The Groq model was changed because the old one was shut down. The new one has only been tested against a local stand-in, not the real API: that needs a key. There are no Gemini or OpenRouter presets any more. OpenRouter's model was gone, and Gemini's free tier may learn from visitors' documents.
 
@@ -19,15 +19,16 @@ Upload a document, ask questions, get answers with the source passage. This file
 - Install: `pip install -r backend/requirements-dev.txt` (Python 3.12)
 - Tests: `cd backend && pytest`
 - Lint: `ruff check .` and `cd frontend && npm run lint`
+- Search quality: `python eval/score.py` (add `--readme` to update the table in the README)
 - Smoke test: `python scripts/smoke.py <url>` (add `--fill` to push the memory limits)
 - Memory: `cd backend && python ../scripts/memory.py` (Linux only)
 - Frontend: `cd frontend && npm ci && npm run build`
 
 ## Needed now
 
-**0. Back online.** The old demo is dead. Deploy with `render.yaml`. Done when `scripts/smoke.py` passes against the live URL and the README links to it.
+**0. Back online.** *On hold: on 24 December 2026 Sriyansh said not to deploy on Render.* The old demo is dead. Deploy with `render.yaml`. Done when `scripts/smoke.py` passes against the live URL and the README links to it.
 
-**1. Questions before changes.** Build the eval set and record how today's version scores.
+**1. Questions before changes.** *Built, see `eval/README.md`. Sriyansh still has to check the questions by hand.* Build the eval set and record how today's version scores.
 
 | Domain | Documents | Questions |
 |---|---|---|
