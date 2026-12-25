@@ -187,10 +187,6 @@ The best passage is closer to a question with an answer than to one without in 8
   the first one and gives three to the LLM.
 - **MRR**: 1 if the first passage has the answer, 1/2 if the second does, and so
   on, or 0 if it is not in the first ten.
-- Before, the search went by keyword (BM25 and TF-IDF). On the same questions it had
-  a Recall@5 of 67%, 65% and 90%, and an MRR of 0.57 over all three domains. The
-  [table of everything that was tried](./eval/README.md#what-was-tried) also has
-  what didn't help: full-text search, and mixing both kinds of search.
 - **Answers when it should refuse**: these questions have no answer in the
   documents. **Refuses when it should answer**: these do. A stricter app is better
   at the first and worse at the second. `python eval/score.py --threshold` shows how
@@ -201,11 +197,38 @@ The best passage is closer to a question with an answer than to one without in 8
 ### The final half
 
 These questions were not looked at while the search and the limit for refusing were
-chosen.
+chosen. They were scored once, after everything was fixed.
 
 <!-- final:start -->
-Not scored yet.
+| Domain (final half) | Recall@5 | MRR | Answers when it should refuse | Refuses when it should answer |
+|---|---|---|---|---|
+| Contracts | 23/30 = 77% (59% to 88%) | 0.59 (0.44 to 0.74) | 6/7 = 86% (49% to 97%) | 4/30 = 13% (5% to 30%) |
+| Devices | 26/29 = 90% (74% to 96%) | 0.73 (0.60 to 0.84) | 2/7 = 29% (8% to 64%) | 1/29 = 3% (1% to 17%) |
+| Support | 25/30 = 83% (66% to 93%) | 0.68 (0.54 to 0.82) | 3/7 = 43% (16% to 75%) | 1/30 = 3% (1% to 17%) |
+
+Questions checked by hand: **0 of 225**.
+
+The best passage is closer to a question with an answer than to one without in 81% of pairs (70% to 89%). A coin flip gives 50%.
+
+Scored on 25 December 2026.
 <!-- final:end -->
+
+**Is search by meaning better than the keyword search it replaced?** On the tuning
+half it looked clear, and on the final half it is not proven:
+
+| All domains | Recall@5 before | Recall@5 now | Difference (95% interval) | MRR before | MRR now |
+|---|---|---|---|---|---|
+| Tuning half, 91 questions | 74% | 91% | +18% (+9% to +27%) | 0.57 | 0.69 |
+| Final half, 89 questions | 76% | 83% | +7% (-3% to +18%) | 0.58 | 0.67 |
+
+The new search was the best of nine on the tuning half, so part of its lead there was
+luck. The final half is the fairer number. `python eval/compare.py` and
+`python eval/compare.py --final` print both rows, and the
+[table of everything that was tried](./eval/README.md#what-was-tried) has the rest.
+
+**Refusing is the weak spot.** Without an LLM, the app still answers 11 of the 21 final
+questions that it should refuse. Contracts are the worst, probably because every
+passage of a contract sounds a little like every question about it.
 
 ### Answers written by an LLM
 

@@ -38,7 +38,7 @@ function useProgress(doc) {
   }
   return {
     share: null,
-    label: `${all} passages, searched by ${search === "meaning" ? "meaning" : "keyword"}`,
+    label: `${all} ${all === 1 ? "passage" : "passages"}, searched by ${search === "meaning" ? "meaning" : "keyword"}`,
   };
 }
 
