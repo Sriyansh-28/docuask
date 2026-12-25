@@ -45,3 +45,21 @@ def _find(wanted: list[str], words: list[str], start: int) -> int | None:
         if words[first : first + len(wanted)] == wanted:
             return first
     return None
+
+
+# A full stop after these is not the end of a sentence.
+_SHORT_FORMS = frozenset(
+    "mr mrs ms dr prof st no nos inc ltd co corp art sec para fig approx vs etc e.g i.e u.s".split()
+)
+_END_RE = re.compile(r"(\S*?)([.!?।]+)[\"'”’)\]]*\s+(?=\S)|[。！？](?=\s*\S)")
+
+
+def is_one_sentence(text: str) -> bool:
+    """One quote is the evidence for one sentence, not for two in a row."""
+    for match in _END_RE.finditer(text):
+        word, mark = match.group(1), match.group(2)
+        if mark != ".":  # also Chinese and Japanese, where nothing comes before
+            return False
+        if word.lower().lstrip("([\"'“‘") not in _SHORT_FORMS and not re.fullmatch(r"[A-Z]", word):
+            return False
+    return True
