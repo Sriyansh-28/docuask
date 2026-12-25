@@ -57,7 +57,7 @@ export const getDocument = (documentId) => request(`/documents/${documentId}`);
 export const deleteDocument = (documentId) =>
   request(`/documents/${documentId}`, { method: "DELETE" });
 
-/** POST /ask — resolves to { interaction_id, answer, source_passage, ... }. */
+/** POST /ask — resolves to { interaction_id, answer, refused, sentences, sources, ... }. */
 export const askQuestion = (documentId, question) =>
   postJson("/ask", { document_id: documentId, question });
 

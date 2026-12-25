@@ -38,7 +38,7 @@ function useProgress(doc) {
   }
   return {
     share: null,
-    label: `${all} passages, searched by ${search === "meaning" ? "meaning" : "keyword"}`,
+    label: `${all} ${all === 1 ? "passage" : "passages"}, searched by ${search === "meaning" ? "meaning" : "keyword"}`,
   };
 }
 
@@ -72,8 +72,9 @@ export default function Chat({ doc, onReset }) {
       setMessages((m) => [
         ...m,
         makeMessage("assistant", res.answer, {
-          source: res.source_passage,
-          pages: pageLabel(res.first_page, res.last_page),
+          refused: res.refused,
+          sentences: res.sentences,
+          sources: res.sources,
           interactionId: res.interaction_id,
           feedback: null,
           generated: res.generated,
@@ -160,21 +161,27 @@ export default function Chat({ doc, onReset }) {
           return (
             <div key={m.id} className="flex flex-col items-start gap-1">
               <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-slate-100 px-4 py-2 text-sm text-slate-800">
-                {m.text}
+                {m.refused
+                  ? m.text
+                  : m.sentences.map((sentence, i) => (
+                      <span key={i}>
+                        {sentence.text}
+                        <sup className="mx-0.5 font-medium text-emerald-700">
+                          [{sentence.source + 1}]
+                        </sup>{" "}
+                      </span>
+                    ))}
               </div>
-              {m.generated && (
+              {!m.refused && (
                 <span className="pl-1 text-[11px] font-medium text-emerald-600">
-                  ✨ AI answer · grounded in the source below
+                  {m.generated
+                    ? "✨ Written by an AI. The marked words were found in the document; check that they fit."
+                    : "Quoted from the document"}
                 </span>
               )}
-              {m.source && (
-                <details className="max-w-[85%] rounded-lg bg-emerald-50 px-3 py-2 text-xs text-slate-600 ring-1 ring-emerald-100">
-                  <summary className="cursor-pointer font-medium text-emerald-700">
-                    Source passage{m.pages && ` · ${m.pages}`}
-                  </summary>
-                  <p className="mt-1 whitespace-pre-wrap leading-relaxed">{m.source}</p>
-                </details>
-              )}
+              {m.sources.map((source, i) => (
+                <Source key={i} number={i + 1} source={source} refused={m.refused} />
+              ))}
               {m.interactionId && (
                 <div className="flex items-center gap-1.5 pl-1">
                   <span className="text-xs text-slate-400">Helpful?</span>
@@ -229,6 +236,37 @@ export default function Chat({ doc, onReset }) {
         </button>
       </form>
     </div>
+  );
+}
+
+/** A passage, with the words marked that the answer is based on. */
+function Source({ number, source, refused }) {
+  const pages = pageLabel(source.first_page, source.last_page);
+  // The server counts characters. JavaScript would count an emoji as two.
+  const characters = Array.from(source.text);
+  const parts = [];
+  let end = 0;
+  for (const [from, to] of source.highlights) {
+    if (to <= end) continue; // two sentences can share their words
+    const start = Math.max(from, end);
+    parts.push(characters.slice(end, start).join(""));
+    parts.push(
+      <mark key={start} className="rounded bg-emerald-200 px-0.5">
+        {characters.slice(start, to).join("")}
+      </mark>,
+    );
+    end = to;
+  }
+  parts.push(characters.slice(end).join(""));
+
+  return (
+    <details className="max-w-[85%] rounded-lg bg-emerald-50 px-3 py-2 text-xs text-slate-600 ring-1 ring-emerald-100">
+      <summary className="cursor-pointer font-medium text-emerald-700">
+        {refused ? "Closest passage" : `[${number}] Source`}
+        {pages && ` · ${pages}`}
+      </summary>
+      <p className="mt-1 whitespace-pre-wrap leading-relaxed">{parts}</p>
+    </details>
   );
 }
 

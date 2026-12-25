@@ -110,7 +110,7 @@ def test_text_is_read_from_every_page_of_a_pdf():
 
     document_id = response.json()["document_id"]
     question = {"document_id": document_id, "question": "How often are filters replaced?"}
-    assert "90 days" in client.post("/ask", json=question).json()["source_passage"]
+    assert "90 days" in client.post("/ask", json=question).json()["sources"][0]["text"]
 
 
 @pytest.mark.parametrize(
@@ -155,16 +155,16 @@ def test_a_source_knows_its_page():
     filler = "Nothing to see here, please move along. " * 40  # longer than one passage
     data = make_pdf(["", filler, filler, "The warranty lasts 24 months.", filler])
     source = _source(data, "How long is the warranty?")
-    assert "24 months" in source["source_passage"]
-    assert source["first_page"] <= 4 <= source["last_page"]
-    assert source["first_page"] >= 3  # the empty first page was counted
+    assert "24 months" in source["sources"][0]["text"]
+    assert source["sources"][0]["first_page"] <= 4 <= source["sources"][0]["last_page"]
+    assert source["sources"][0]["first_page"] >= 3  # the empty first page was counted
 
 
 def test_pasted_text_has_no_pages():
     text = "First page.\fSecond page."
     document_id = client.post("/documents", data={"text": text}).json()["document_id"]
     body = {"document_id": document_id, "question": "Second?"}
-    assert client.post("/ask", json=body).json()["first_page"] is None
+    assert client.post("/ask", json=body).json()["sources"][0]["first_page"] is None
 
 
 @pytest.mark.parametrize("empty", [[], [0], [1], [0, 1, 4], [4]])
@@ -191,7 +191,7 @@ def test_characters_a_database_cannot_hold(monkeypatch):
     assert reply.status_code == 422, reply.text
     body = json.dumps({"document_id": document_id, "question": "The\x00 warranty?"})
     reply = client.post("/ask", content=body, headers={"content-type": "application/json"})
-    assert "warranty" in reply.json()["source_passage"]
+    assert "warranty" in reply.json()["sources"][0]["text"]
 
     reply = client.post("/documents", data={"text": "The filter\x00 is blue."})
     assert reply.status_code == 201

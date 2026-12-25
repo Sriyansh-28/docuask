@@ -8,7 +8,7 @@ extend-exclude = [".python"]
 select = ["E", "F", "W", "I", "B", "UP"]
 
 [lint.isort]
-known-first-party = ["app", "score", "smoke"]
+known-first-party = ["answers", "app", "score", "smoke"]
 
 [lint.flake8-bugbear]
 # FastAPI reads these from the function's defaults.

@@ -47,8 +47,25 @@ table again.
   scored highest and fits the memory. MiniLM would be twice as fast.
 - Full-text search is as good as the old search and not better. Mixing a keyword
   search into the vectors didn't help either. So neither was built in.
-- The best of nine was picked on these questions, so part of its lead is luck. The
-  final half will show how much.
+- The best of nine was picked on these questions, so part of its lead is luck. On the
+  final half (`python eval/compare.py --final`) the gain is +7% (-3% to +18%), from 76%
+  to 83%. It points the same way, but it is not proven there.
+
+## Answers from a real LLM
+
+`answers.py` asks a real LLM and saves every reply in `answers/`. The replies can then
+be counted again without a key. It needs a free [Groq](https://console.groq.com/keys)
+key. In PowerShell, from the project folder:
+
+```powershell
+$env:LLM_API_KEY = (Get-Credential -UserName groq -Message "Paste the Groq key as the password").GetNetworkCredential().Password
+backend\.venv\Scripts\python.exe eval\answers.py --part final
+backend\.venv\Scripts\python.exe eval\answers.py --part final --readme
+```
+
+The key only lives in that window and is never saved. A run takes about 25 minutes.
+A free plan may not allow that many questions a day. Then it stops, and the same command
+goes on the next day. Commit `answers/final.jsonl` afterwards.
 
 ## How the questions were made
 

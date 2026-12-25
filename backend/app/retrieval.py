@@ -70,6 +70,8 @@ class KeywordIndex:
         return self._bm25.get_scores(tokenize(query))
 
     def search(self, query: str, k: int = 3) -> list[int]:
-        """The numbers of the best ``k`` passages, best first."""
+        """The numbers of the best ``k`` passages, best first. Passages that share no
+        word with the question are left out, so there may be fewer, or none."""
         scores = self.scores(query)
-        return np.argsort(-scores, kind="stable")[:k].tolist()
+        best = np.argsort(-scores, kind="stable")[:k]
+        return [number for number in best.tolist() if scores[number] > 0]

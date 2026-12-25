@@ -29,14 +29,17 @@ keeps visitors apart, all runnable with one command and deployable as a single c
 - **Private workspaces, no sign-up** — a signed cookie gives every visitor their
   own workspace for 24 hours. Postgres itself hides everybody else's rows, see
   [Who can see what](#who-can-see-what).
-- **Chat with sources** — every answer shows the passage it was drawn from, with
-  its page number, so the retrieval is transparent.
+- **Answers you can check** — every sentence points to a passage, with its page,
+  and marks the words it is based on. With an LLM, the server looks up those words
+  itself and leaves out a sentence when they aren't in the passage.
+- **It can say no** — when even the closest passage is too far from the question, or
+  the LLM doesn't find the answer in it, the app says so and shows that passage.
 - **Ready at once** — a free server needs minutes to prepare a long document, so
   that happens in the background, with a progress bar. Until then questions are
   answered by a keyword search. After a restart it goes on where it stopped.
 - **Optional LLM answers (free)** — set `LLM_API_KEY` to a free
   [Groq](https://console.groq.com/keys) key, and answers are written from the
-  retrieved passages (the source passage is still shown). Without a key, or when
+  retrieved passages. Without a key, or when
   the call fails or takes longer than 20 seconds, the best sentence of the
   document is quoted instead, so the app runs with no credentials and no cost.
 - **Feedback & dashboard** — each question is kept with its measured latency and
@@ -102,7 +105,7 @@ below.
 | GET    | `/documents`        | Your documents, and when they will be deleted.     |
 | GET    | `/documents/{id}`   | Document metadata.                                 |
 | DELETE | `/documents/{id}`   | Delete it, with its questions and answers.         |
-| POST   | `/ask`              | `{document_id, question}` → answer + source passage and pages. |
+| POST   | `/ask`              | `{document_id, question}` → answer or refusal, its sentences and their sources. |
 | POST   | `/feedback`         | Attach 👍/👎 (`up`/`down`) to an interaction.       |
 | GET    | `/stats`            | Totals, median latency, thumbs-up rate, over-time. |
 
@@ -169,41 +172,91 @@ The questions are about 20 commercial contracts, 56 FDA pages on medical devices
 government service pages.
 
 <!-- eval:start -->
-| Domain (tuning half) | Recall@5 | MRR | Answers when it should refuse |
-|---|---|---|---|
-| Contracts | 27/30 = 90% (74% to 97%) | 0.64 (0.51 to 0.77) | 8/8 = 100% (68% to 100%) |
-| Devices | 28/31 = 90% (75% to 97%) | 0.67 (0.55 to 0.79) | 8/8 = 100% (68% to 100%) |
-| Support | 28/30 = 93% (79% to 98%) | 0.76 (0.64 to 0.88) | 8/8 = 100% (68% to 100%) |
+| Domain (tuning half) | Recall@5 | MRR | Answers when it should refuse | Refuses when it should answer |
+|---|---|---|---|---|
+| Contracts | 27/30 = 90% (74% to 97%) | 0.64 (0.51 to 0.77) | 4/8 = 50% (22% to 78%) | 4/30 = 13% (5% to 30%) |
+| Devices | 28/31 = 90% (75% to 97%) | 0.67 (0.55 to 0.79) | 4/8 = 50% (22% to 78%) | 1/31 = 3% (1% to 16%) |
+| Support | 28/30 = 93% (79% to 98%) | 0.76 (0.64 to 0.88) | 6/8 = 75% (41% to 93%) | 0/30 = 0% (0% to 11%) |
 
 Questions checked by hand: **0 of 225**.
 
 The best passage is closer to a question with an answer than to one without in 82% of pairs (74% to 91%). A coin flip gives 50%.
+
+Measured on 25 December 2026.
 <!-- eval:end -->
 
 - **Recall@5**: how often the answer is in the first five passages. The app shows
   the first one and gives three to the LLM.
 - **MRR**: 1 if the first passage has the answer, 1/2 if the second does, and so
   on, or 0 if it is not in the first ten.
-- Before, the search went by keyword (BM25 and TF-IDF). On the same questions it had
-  a Recall@5 of 67%, 65% and 90%, and an MRR of 0.57 over all three domains. The
-  [table of everything that was tried](./eval/README.md#what-was-tried) also has
-  what didn't help: full-text search, and mixing both kinds of search.
 - **Answers when it should refuse**: these questions have no answer in the
-  documents. The app has no way to refuse yet, so it always answers.
+  documents. **Refuses when it should answer**: these do. A stricter app is better
+  at the first and worse at the second. `python eval/score.py --threshold` shows how
+  the limit was chosen. An LLM can refuse as well, but it isn't part of this table.
 - In brackets is the 95% interval. With this few questions it is wide, so small
   differences mean nothing.
 
-What to keep in mind:
+### The final half
+
+These questions were not looked at while the search and the limit for refusing were
+chosen. They were scored once, after everything was fixed.
+
+<!-- final:start -->
+| Domain (final half) | Recall@5 | MRR | Answers when it should refuse | Refuses when it should answer |
+|---|---|---|---|---|
+| Contracts | 23/30 = 77% (59% to 88%) | 0.59 (0.44 to 0.74) | 6/7 = 86% (49% to 97%) | 4/30 = 13% (5% to 30%) |
+| Devices | 26/29 = 90% (74% to 96%) | 0.73 (0.60 to 0.84) | 2/7 = 29% (8% to 64%) | 1/29 = 3% (1% to 17%) |
+| Support | 25/30 = 83% (66% to 93%) | 0.68 (0.54 to 0.82) | 3/7 = 43% (16% to 75%) | 1/30 = 3% (1% to 17%) |
+
+Questions checked by hand: **0 of 225**.
+
+The best passage is closer to a question with an answer than to one without in 81% of pairs (70% to 89%). A coin flip gives 50%.
+
+Measured on 25 December 2026.
+<!-- final:end -->
+
+**Is search by meaning better than the keyword search it replaced?** On the tuning
+half it looked clear, and on the final half it is not proven:
+
+| All domains | Recall@5 before | Recall@5 now | Difference (95% interval) | MRR before | MRR now |
+|---|---|---|---|---|---|
+| Tuning half, 91 questions | 74% | 91% | +18% (+9% to +27%) | 0.57 | 0.69 |
+| Final half, 89 questions | 76% | 83% | +7% (-3% to +18%) | 0.58 | 0.67 |
+
+The new search was the best of nine on the tuning half, so part of its lead there was
+luck. The final half is the fairer number. `python eval/compare.py` and
+`python eval/compare.py --final` print both rows, and the
+[table of everything that was tried](./eval/README.md#what-was-tried) has the rest.
+
+**Refusing is the weak spot.** Without an LLM, the app still answers 11 of the 21 final
+questions that it should refuse. Contracts are the worst, probably because every
+passage of a contract sounds a little like every question about it.
+
+### Answers written by an LLM
+
+`python eval/answers.py --part final` asks a real LLM the final questions and counts
+how often its sources hold up. The replies are saved in `eval/answers/`.
+
+<!-- answers:start -->
+Not measured yet: 110 of 110 questions still have to be asked.
+<!-- answers:end -->
+
+A quote that is really in the passage doesn't prove that the sentence says the same
+as the quote. Only reading them side by side does, and nobody has done that yet.
+
+### What to keep in mind
 
 - Claude, an AI, wrote the contract and device questions while looking at the
   documents. People ask less precisely, so real questions are probably harder.
   The support questions come from people, out of the doc2dial dataset.
 - A passage that answers a question but is not listed as evidence counts as a miss.
-- This measures search only, not the wording of answers written by an LLM.
-- The other half of the questions is kept for the end and has not been scored.
+- The first two tables measure search and the limit for refusing, without an LLM.
 
-Run it with `python eval/score.py`. CI runs it on every push and fails if this
-table is out of date. The questions, the sources and their licences are in
+Run it with `python eval/score.py`. The tables show recorded runs
+([`eval/results/`](./eval/results)). CI fails when the search or the questions changed
+and nobody measured again. On another computer the numbers can differ a little, because
+processors round this shrunken model differently: once, the MRR moved by 0.02 while
+Recall@5 stayed the same. The questions, the sources and their licences are in
 [`eval/`](./eval/README.md).
 
 ## Limits
@@ -249,7 +302,8 @@ docuask/
       background.py     # prepares documents for search by meaning
       retrieval.py      # keyword search, the fallback
       generate.py       # optional written answers from a free LLM
-      answer.py         # from the passages to an answer
+      answer.py         # from the passages to an answer or a refusal
+      citations.py      # is a quote really in the passage?
       store.py          # keyword indexes kept in memory
       db.py             # everything in Postgres, one workspace at a time
       visitors.py       # the signed cookie

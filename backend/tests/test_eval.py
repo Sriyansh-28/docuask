@@ -113,23 +113,39 @@ def test_report_uses_the_right_questions():
 
 
 def test_a_refusal_is_not_an_answer(monkeypatch):
-    """Phase 4 will add refusals. The scorer already has to notice them."""
+    """The scorer has to notice what the app does."""
     asked = [question(id="x", text="xylophone", answerable=False)]
     monkeypatch.setattr(score, "load_documents", lambda domain: {"a": "Some words here."})
     monkeypatch.setattr(embed, "available", model_is_there)
-    assert [r.answered for r in score.run(asked)] == [True]
-
-    refusal = SimpleNamespace(text="The document does not say.", refused=True, score=0.0)
-    monkeypatch.setattr(score, "answer_question", lambda *_: refusal)
-    assert [r.answered for r in score.run(asked)] == [False]
+    for refused in (True, False):
+        answer = SimpleNamespace(refused=refused)
+        monkeypatch.setattr(score, "answer_question", lambda *_, answer=answer: answer)
+        assert [r.answered for r in score.run(asked)] == [not refused]
 
 
 # --- the README ---
 
 
-def test_the_readme_shows_the_current_result(questions, monkeypatch):
+@pytest.mark.parametrize("part", ["tuning", "final"])
+def test_the_readme_shows_what_was_measured(part):
+    shown = score.readme_block(score.README.read_text(encoding="utf-8"), part)
+    assert shown == score.readme_table(part), "Run: python eval/score.py --readme"
+
+
+def test_the_measurement_is_about_todays_code(questions):
+    """Only the tuning half: the final one was scored once, and stays as it was."""
+    data, _ = score.recorded("tuning", questions)
+    assert data["fingerprint"] == score.fingerprint(), "Run: python eval/score.py --readme"
+
+
+def test_a_new_run_agrees_with_the_recorded_one(questions, monkeypatch):
+    """Up to a few questions, because processors round the model's numbers differently."""
     monkeypatch.setattr(embed, "available", model_is_there)
-    results = score.run([q for q in questions if q.part == "tuning"])
-    table = score.report(results, questions, "tuning")
-    shown = score.readme_block(score.README.read_text(encoding="utf-8"))
-    assert shown == table, "Run: python eval/score.py --readme"
+    _, before = score.recorded("tuning", questions)
+    now = score.run([q for q in questions if q.part == "tuning"])
+    assert [r.question.id for r in now] == [r.question.id for r in before]
+    pairs = list(zip(before, now, strict=True))
+    assert sum(a.answered != b.answered for a, b in pairs) <= 4
+    found = [(a.rank or 99) <= score.K for a in before], [(b.rank or 99) <= score.K for b in now]
+    assert sum(a != b for a, b in zip(*found, strict=True)) <= 4
+    assert all(abs(a.score - b.score) < 0.05 for a, b in pairs)

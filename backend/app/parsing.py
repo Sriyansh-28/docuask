@@ -60,6 +60,11 @@ def tokenize(text: str) -> list[str]:
     return _TOKEN_RE.findall(text.lower())
 
 
+def token_spans(text: str) -> list[tuple[str, int, int]]:
+    """The words in lower case, each with where it starts and ends in the text."""
+    return [(m.group().lower(), m.start(), m.end()) for m in _TOKEN_RE.finditer(text)]
+
+
 def storable(text: str) -> str:
     """Replace the few characters that a database can't hold."""
     return _UNSTORABLE_RE.sub("\ufffd", text)

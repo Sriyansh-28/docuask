@@ -11,7 +11,9 @@ Upload a document, ask questions, get answers with the source passage. This file
 - English documents are searched by meaning: bge-small-en-v1.5 on ONNX Runtime, exact vector search in pgvector. A background job (`backend/app/background.py`) makes the vectors. It resumes when the visitor's page asks for the progress, so it never has to look through other workspaces.
 - Until then, and for other languages, it searches by keyword. Those indexes are cached in memory (`backend/app/store.py`). The cache knows nothing about visitors, so ask the database whose document it is before using it.
 - It has never run on Neon or Render, only on local Postgres and in CI.
-- **The score is now a real similarity.** The old one was rescaled for every question, so it was high even without an answer. The new one is the cosine between question and passage. `python eval/score.py` measures how well it tells answerable questions from the others. Phase 4 can use it to refuse. A keyword search has no score.
+- **The score is now a real similarity.** The old one was rescaled for every question, so it was high even without an answer. The new one is the cosine between question and passage. `python eval/score.py` measures how well it tells answerable questions from the others. Below `MIN_CLOSENESS` in `backend/app/answer.py` the app refuses. A keyword search has no score, so there it only refuses when no word matches.
+- The LLM has to back every sentence with a passage and a quote. The server looks for the quote itself (`backend/app/citations.py`) and leaves the sentence out when it isn't there.
+- **The final half was scored on 25 December 2026.** Don't choose anything on it from now on. The search gain is +18 points on the tuning half, but only +7 (-3 to +18) on the final half, so don't quote the first number alone.
 - Answers come from a free LLM, or are quoted from the document if there is no key or the call fails. Keep that fallback.
 - The Groq model was changed because the old one was shut down. The new one has only been tested against a local stand-in, not the real API: that needs a key. There are no Gemini or OpenRouter presets any more. OpenRouter's model was gone, and Gemini's free tier may learn from visitors' documents.
 
@@ -24,6 +26,7 @@ Upload a document, ask questions, get answers with the source passage. This file
 - Lint: `ruff check .` and `cd frontend && npm run lint`
 - Search model: `cd backend && python -m app.embed` (once, 34 MB)
 - Search quality: `python eval/score.py` (add `--readme` to update the table in the README)
+- Real LLM answers: `python eval/answers.py --part final` (needs `LLM_API_KEY`, resumes the next day)
 - Smoke test: `python scripts/smoke.py <url>` (add `--fill` to push the memory limits)
 - Memory: `cd backend && python ../scripts/memory.py` (Linux only, needs `DATABASE_URL`)
 - Frontend: `cd frontend && npm ci && npm run build`
@@ -57,7 +60,7 @@ Done when tests prove workspace A can't read, search or delete B's data, includi
 - The free server is slow and has 512 MB. Measure the model's memory first. Embed in a background job with a progress bar, and let it resume after a restart.
 - Start with exact vector search. A workspace has a few thousand chunks at most, and approximate indexes can miss results once the workspace filter is applied.
 
-**4. Answers that can be checked.** Every sentence cites a passage. The server checks that the passage was really retrieved, and refuses when the evidence is weak. Pick the refusal threshold on the tuning part only. Report citation correctness and refusal rate on the final part.
+**4. Answers that can be checked.** *Built. Citation correctness is not measured yet: that needs a Groq key, see `eval/README.md`.* Every sentence cites a passage. The server checks that the passage was really retrieved, and refuses when the evidence is weak. Pick the refusal threshold on the tuning part only. Report citation correctness and refusal rate on the final part.
 
 **5. Quality gate.** CI runs the search eval on every push and fails if recall@5 drops by more than the noise. It makes no LLM calls: free quotas are far too small. Groq's free plan allowed 100 requests a day per model when checked on 23 December 2026, so answer-quality runs are recorded to a file, resume the next day, and are done by hand.
 

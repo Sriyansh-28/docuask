@@ -178,22 +178,26 @@ def main() -> None:
         expect(f"{kind} can be uploaded", status == 201, document)
         status, answer = visitor.ask(document["document_id"], question)
         expect(f"{kind}: the answer comes back", status == 200 and "24" in answer["answer"], answer)
-        expect(f"{kind}: the source is shown", "24 months" in answer["source_passage"], answer)
-    expect("a PDF: the page is shown", answer["first_page"] == 1, answer)
+        expect(f"{kind}: the source is shown", "24 months" in answer["sources"][0]["text"], answer)
+    expect("a PDF: the page is shown", answer["sources"][0]["first_page"] == 1, answer)
 
     if health["search_by_meaning"]:
         state = visitor.wait_until_prepared(document["document_id"])
         expect("a PDF: search by meaning is ready", state["search"] == "meaning", state)
         status, answer = visitor.ask(document["document_id"], question)
-        expect("search by meaning finds it too", "24 months" in answer["source_passage"], answer)
-        expect("and says how close it is", answer["score"] > 0.5, answer)
+        source = answer["sources"][0]
+        expect("search by meaning finds it too", "24 months" in source["text"], answer)
+        expect("and says how close it is", source["score"] > 0.5, answer)
+        _, answer = visitor.ask(document["document_id"], "What is the capital of Mongolia?")
+        expect("it refuses what isn't in there", answer["refused"], answer)
 
     if health["llm_enabled"]:
+        _, answer = visitor.ask(document["document_id"], question)
         error = json.loads(visitor.call("/api/health")[1])["llm_error"]
-        expect("the LLM wrote the answer", answer["generated"], error)
-        _, answer = visitor.ask(document["document_id"], "What is the capital of Mongolia?")
-        made_up = "ulaanbaatar" in answer["answer"].lower()
-        expect("the LLM sticks to the document", answer["generated"] and not made_up, answer)
+        expect("the LLM wrote the answer, with a real source", answer["generated"], error)
+        # Close enough to the text to reach the LLM, which has to say no itself.
+        _, answer = visitor.ask(document["document_id"], "What colour is the pump?")
+        expect("the LLM sticks to the document", answer["refused"], answer)
 
     stranger = Visitor(base)
     stranger.upload("Something else.")
@@ -226,7 +230,7 @@ def main() -> None:
 
     status, stats = visitor.call("/api/stats")
     asked = json.loads(stats)["total_questions"]
-    own = 2 + health["search_by_meaning"] + health["llm_enabled"]
+    own = 2 + 2 * health["search_by_meaning"] + 2 * health["llm_enabled"]
     expect("only your own questions are counted", asked == own, asked)
 
     status, documents = visitor.call("/api/documents")
