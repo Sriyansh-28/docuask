@@ -1,0 +1,696 @@
+{
+ "date": "25 December 2026",
+ "fingerprint": "ca9e122a4993e420",
+ "results": [
+  {
+   "id": "contracts-52",
+   "rank": 4,
+   "answered": true,
+   "score": 0.6841
+  },
+  {
+   "id": "contracts-53",
+   "rank": null,
+   "answered": true,
+   "score": 0.723
+  },
+  {
+   "id": "contracts-54",
+   "rank": 5,
+   "answered": false,
+   "score": 0.6421
+  },
+  {
+   "id": "contracts-58",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7658
+  },
+  {
+   "id": "contracts-59",
+   "rank": 1,
+   "answered": true,
+   "score": 0.6694
+  },
+  {
+   "id": "contracts-60",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7676
+  },
+  {
+   "id": "contracts-16",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7358
+  },
+  {
+   "id": "contracts-17",
+   "rank": 2,
+   "answered": true,
+   "score": 0.7151
+  },
+  {
+   "id": "contracts-18",
+   "rank": 6,
+   "answered": true,
+   "score": 0.6825
+  },
+  {
+   "id": "contracts-66",
+   "rank": null,
+   "answered": true,
+   "score": 0.6994
+  },
+  {
+   "id": "contracts-49",
+   "rank": 3,
+   "answered": false,
+   "score": 0.5769
+  },
+  {
+   "id": "contracts-50",
+   "rank": 5,
+   "answered": true,
+   "score": 0.6902
+  },
+  {
+   "id": "contracts-51",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7584
+  },
+  {
+   "id": "contracts-74",
+   "rank": null,
+   "answered": false,
+   "score": 0.6594
+  },
+  {
+   "id": "contracts-19",
+   "rank": 1,
+   "answered": false,
+   "score": 0.6379
+  },
+  {
+   "id": "contracts-20",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7991
+  },
+  {
+   "id": "contracts-21",
+   "rank": 2,
+   "answered": true,
+   "score": 0.7636
+  },
+  {
+   "id": "contracts-67",
+   "rank": null,
+   "answered": false,
+   "score": 0.6079
+  },
+  {
+   "id": "contracts-04",
+   "rank": 1,
+   "answered": true,
+   "score": 0.6893
+  },
+  {
+   "id": "contracts-05",
+   "rank": 7,
+   "answered": false,
+   "score": 0.6171
+  },
+  {
+   "id": "contracts-06",
+   "rank": 1,
+   "answered": true,
+   "score": 0.725
+  },
+  {
+   "id": "contracts-62",
+   "rank": null,
+   "answered": true,
+   "score": 0.7331
+  },
+  {
+   "id": "contracts-31",
+   "rank": 1,
+   "answered": true,
+   "score": 0.6653
+  },
+  {
+   "id": "contracts-32",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7328
+  },
+  {
+   "id": "contracts-33",
+   "rank": 5,
+   "answered": true,
+   "score": 0.677
+  },
+  {
+   "id": "contracts-69",
+   "rank": null,
+   "answered": false,
+   "score": 0.653
+  },
+  {
+   "id": "contracts-10",
+   "rank": 4,
+   "answered": true,
+   "score": 0.7299
+  },
+  {
+   "id": "contracts-11",
+   "rank": 2,
+   "answered": true,
+   "score": 0.7562
+  },
+  {
+   "id": "contracts-12",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7972
+  },
+  {
+   "id": "contracts-64",
+   "rank": null,
+   "answered": false,
+   "score": 0.6449
+  },
+  {
+   "id": "contracts-28",
+   "rank": 2,
+   "answered": true,
+   "score": 0.6831
+  },
+  {
+   "id": "contracts-29",
+   "rank": 2,
+   "answered": true,
+   "score": 0.7188
+  },
+  {
+   "id": "contracts-30",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7062
+  },
+  {
+   "id": "contracts-70",
+   "rank": null,
+   "answered": true,
+   "score": 0.6913
+  },
+  {
+   "id": "contracts-25",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7545
+  },
+  {
+   "id": "contracts-26",
+   "rank": 3,
+   "answered": true,
+   "score": 0.7585
+  },
+  {
+   "id": "contracts-27",
+   "rank": 2,
+   "answered": true,
+   "score": 0.7559
+  },
+  {
+   "id": "contracts-68",
+   "rank": null,
+   "answered": true,
+   "score": 0.7622
+  },
+  {
+   "id": "devices-06",
+   "rank": 2,
+   "answered": true,
+   "score": 0.8428
+  },
+  {
+   "id": "devices-07",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7207
+  },
+  {
+   "id": "devices-08",
+   "rank": null,
+   "answered": true,
+   "score": 0.7356
+  },
+  {
+   "id": "devices-09",
+   "rank": 2,
+   "answered": false,
+   "score": 0.6364
+  },
+  {
+   "id": "devices-10",
+   "rank": 1,
+   "answered": true,
+   "score": 0.6671
+  },
+  {
+   "id": "devices-11",
+   "rank": 2,
+   "answered": true,
+   "score": 0.7196
+  },
+  {
+   "id": "devices-14",
+   "rank": 2,
+   "answered": true,
+   "score": 0.8118
+  },
+  {
+   "id": "devices-15",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7294
+  },
+  {
+   "id": "devices-16",
+   "rank": 2,
+   "answered": true,
+   "score": 0.7918
+  },
+  {
+   "id": "devices-17",
+   "rank": 1,
+   "answered": true,
+   "score": 0.6965
+  },
+  {
+   "id": "devices-18",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7292
+  },
+  {
+   "id": "devices-21",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7543
+  },
+  {
+   "id": "devices-22",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7906
+  },
+  {
+   "id": "devices-23",
+   "rank": 1,
+   "answered": true,
+   "score": 0.8348
+  },
+  {
+   "id": "devices-26",
+   "rank": 3,
+   "answered": true,
+   "score": 0.6815
+  },
+  {
+   "id": "devices-27",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7659
+  },
+  {
+   "id": "devices-29",
+   "rank": 1,
+   "answered": true,
+   "score": 0.8522
+  },
+  {
+   "id": "devices-32",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7744
+  },
+  {
+   "id": "devices-33",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7236
+  },
+  {
+   "id": "devices-35",
+   "rank": 3,
+   "answered": true,
+   "score": 0.8377
+  },
+  {
+   "id": "devices-36",
+   "rank": 5,
+   "answered": true,
+   "score": 0.7687
+  },
+  {
+   "id": "devices-38",
+   "rank": 4,
+   "answered": true,
+   "score": 0.7787
+  },
+  {
+   "id": "devices-39",
+   "rank": 1,
+   "answered": true,
+   "score": 0.8182
+  },
+  {
+   "id": "devices-40",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7343
+  },
+  {
+   "id": "devices-44",
+   "rank": 2,
+   "answered": true,
+   "score": 0.7837
+  },
+  {
+   "id": "devices-45",
+   "rank": 3,
+   "answered": true,
+   "score": 0.8325
+  },
+  {
+   "id": "devices-54",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7442
+  },
+  {
+   "id": "devices-55",
+   "rank": 4,
+   "answered": true,
+   "score": 0.7525
+  },
+  {
+   "id": "devices-57",
+   "rank": null,
+   "answered": true,
+   "score": 0.6953
+  },
+  {
+   "id": "devices-59",
+   "rank": 1,
+   "answered": true,
+   "score": 0.686
+  },
+  {
+   "id": "devices-60",
+   "rank": null,
+   "answered": true,
+   "score": 0.8011
+  },
+  {
+   "id": "devices-61",
+   "rank": null,
+   "answered": false,
+   "score": 0.6091
+  },
+  {
+   "id": "devices-63",
+   "rank": null,
+   "answered": false,
+   "score": 0.5644
+  },
+  {
+   "id": "devices-64",
+   "rank": null,
+   "answered": false,
+   "score": 0.6597
+  },
+  {
+   "id": "devices-65",
+   "rank": null,
+   "answered": true,
+   "score": 0.7133
+  },
+  {
+   "id": "devices-66",
+   "rank": null,
+   "answered": false,
+   "score": 0.6337
+  },
+  {
+   "id": "devices-71",
+   "rank": null,
+   "answered": true,
+   "score": 0.7373
+  },
+  {
+   "id": "devices-72",
+   "rank": null,
+   "answered": true,
+   "score": 0.714
+  },
+  {
+   "id": "devices-73",
+   "rank": null,
+   "answered": true,
+   "score": 0.7443
+  },
+  {
+   "id": "support-01",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7734
+  },
+  {
+   "id": "support-02",
+   "rank": 2,
+   "answered": true,
+   "score": 0.6828
+  },
+  {
+   "id": "support-04",
+   "rank": 1,
+   "answered": true,
+   "score": 0.8555
+  },
+  {
+   "id": "support-05",
+   "rank": 2,
+   "answered": true,
+   "score": 0.8208
+  },
+  {
+   "id": "support-06",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7913
+  },
+  {
+   "id": "support-07",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7641
+  },
+  {
+   "id": "support-11",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7895
+  },
+  {
+   "id": "support-13",
+   "rank": 4,
+   "answered": true,
+   "score": 0.8115
+  },
+  {
+   "id": "support-14",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7773
+  },
+  {
+   "id": "support-15",
+   "rank": 1,
+   "answered": true,
+   "score": 0.8621
+  },
+  {
+   "id": "support-20",
+   "rank": null,
+   "answered": true,
+   "score": 0.7008
+  },
+  {
+   "id": "support-21",
+   "rank": 1,
+   "answered": true,
+   "score": 0.761
+  },
+  {
+   "id": "support-22",
+   "rank": 2,
+   "answered": true,
+   "score": 0.8004
+  },
+  {
+   "id": "support-25",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7707
+  },
+  {
+   "id": "support-28",
+   "rank": 4,
+   "answered": true,
+   "score": 0.7505
+  },
+  {
+   "id": "support-29",
+   "rank": 2,
+   "answered": true,
+   "score": 0.8129
+  },
+  {
+   "id": "support-32",
+   "rank": 1,
+   "answered": true,
+   "score": 0.8408
+  },
+  {
+   "id": "support-33",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7867
+  },
+  {
+   "id": "support-34",
+   "rank": 2,
+   "answered": true,
+   "score": 0.7606
+  },
+  {
+   "id": "support-35",
+   "rank": 1,
+   "answered": true,
+   "score": 0.858
+  },
+  {
+   "id": "support-38",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7296
+  },
+  {
+   "id": "support-39",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7944
+  },
+  {
+   "id": "support-40",
+   "rank": 3,
+   "answered": true,
+   "score": 0.8383
+  },
+  {
+   "id": "support-43",
+   "rank": 1,
+   "answered": true,
+   "score": 0.8414
+  },
+  {
+   "id": "support-46",
+   "rank": 6,
+   "answered": true,
+   "score": 0.7575
+  },
+  {
+   "id": "support-47",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7717
+  },
+  {
+   "id": "support-49",
+   "rank": 3,
+   "answered": true,
+   "score": 0.8316
+  },
+  {
+   "id": "support-52",
+   "rank": 1,
+   "answered": true,
+   "score": 0.8227
+  },
+  {
+   "id": "support-54",
+   "rank": 1,
+   "answered": true,
+   "score": 0.7678
+  },
+  {
+   "id": "support-58",
+   "rank": 1,
+   "answered": true,
+   "score": 0.8612
+  },
+  {
+   "id": "support-62",
+   "rank": null,
+   "answered": false,
+   "score": 0.6517
+  },
+  {
+   "id": "support-63",
+   "rank": null,
+   "answered": true,
+   "score": 0.6836
+  },
+  {
+   "id": "support-64",
+   "rank": null,
+   "answered": true,
+   "score": 0.6758
+  },
+  {
+   "id": "support-68",
+   "rank": null,
+   "answered": false,
+   "score": 0.6539
+  },
+  {
+   "id": "support-70",
+   "rank": null,
+   "answered": true,
+   "score": 0.6989
+  },
+  {
+   "id": "support-72",
+   "rank": null,
+   "answered": true,
+   "score": 0.7559
+  },
+  {
+   "id": "support-74",
+   "rank": null,
+   "answered": true,
+   "score": 0.7289
+  },
+  {
+   "id": "support-75",
+   "rank": null,
+   "answered": true,
+   "score": 0.6734
+  }
+ ]
+}

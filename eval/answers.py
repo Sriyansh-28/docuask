@@ -26,6 +26,7 @@ from pathlib import Path
 KEY = os.environ.get("LLM_API_KEY", "")
 import score  # noqa: E402  (it removes the key, because its own runs must be free)
 from app import answer, generate  # noqa: E402
+from app.parsing import Chunk  # noqa: E402
 
 FOLDER = score.HERE / "answers"
 # Groq's free plan allowed 8,000 tokens a minute, and a question takes about 2,000.
@@ -35,14 +36,21 @@ START, END = "<!-- answers:start -->", "<!-- answers:end -->"
 
 @dataclass
 class Case:
-    question: score.Question
-    hits: list[answer.Hit]
+    """One question and the passages for it. All of it is saved with the reply, so that
+    counting needs no search, which could find a little more or less elsewhere."""
+
+    id: str
+    question: str
+    answerable: bool
     weak: bool  # the app refuses without asking the LLM
-    sources_with_evidence: list[int]
-    key: str  # changes with anything that could change the reply
+    passages: list[str]
+    with_evidence: list[int]  # which of the passages have the known answer
+    setup: str  # changes with anything that could change the reply
 
 
 def make_cases(part: str) -> list[Case]:
+    setup = [generate._MODEL, generate._SYSTEM, json.dumps(generate._SHAPE), score.fingerprint()]
+    setup = hashlib.sha256("\n".join(setup).encode()).hexdigest()[:16]
     cases = []
     questions = [q for q in score.load_questions() if q.part == part]
     for question, hits, _ in score.search(questions):
@@ -51,108 +59,116 @@ def make_cases(part: str) -> list[Case]:
         if question.domain == "contracts":
             documents = {question.document: documents[question.document]}
         places = score.find_evidence(question, documents)
-        asked = [generate._MODEL, generate._SYSTEM, json.dumps(generate._SHAPE), question.text]
-        asked += [hit.chunk.text for hit in hits]
         cases.append(
             Case(
-                question=question,
-                hits=hits,
+                id=question.id,
+                question=question.text,
+                answerable=question.answerable,
                 weak=hits[0].score < answer.MIN_CLOSENESS,
-                sources_with_evidence=[
+                passages=[hit.chunk.text for hit in hits],
+                with_evidence=[
                     n for n, hit in enumerate(hits) if score.holds_answer(hit.chunk, places)
                 ],
-                key=hashlib.sha256("\n".join(asked).encode()).hexdigest()[:16],
+                setup=setup,
             )
         )
     return cases
 
 
 def load(path: Path) -> dict[str, dict]:
-    """The recorded replies by key. The key also leaves out what is out of date."""
+    """The recorded replies by question. The last one counts."""
     if not path.is_file():
         return {}
     lines = path.read_text(encoding="utf-8").splitlines()
-    return {record["key"]: record for record in map(json.loads, lines)}
+    return {record["id"]: record for record in map(json.loads, lines)}
 
 
 def ask_missing(cases: list[Case], path: Path, wait=time.sleep) -> str | None:
     """Ask what isn't recorded yet. Returns why it stopped, or None when complete."""
     known = load(path)
-    missing = [case for case in cases if not case.weak and case.key not in known]
+    missing = [c for c in cases if known.get(c.id, {}).get("setup") != c.setup]
     path.parent.mkdir(exist_ok=True)
+    asked = 0
     for number, case in enumerate(missing, start=1):
-        for attempt in range(3):
-            if number > 1 or attempt:
-                # After "too many requests" a full minute, in case only the
-                # minute's share was used up.
-                wait(65 if attempt else SECONDS_BETWEEN)
-            passages = [hit.chunk.text for hit in case.hits]
-            draft = generate.write_draft(case.question.text, passages)
-            if draft is not None or generate.last_error != "HTTP 429":
-                break
-        if draft is None and (generate.last_error or "").startswith("HTTP"):
-            return f"{generate.last_error} after {number - 1} of {len(missing)}"
-        record = {
-            "key": case.key,
-            "id": case.question.id,
+        draft, error = None, None
+        if not case.weak:
+            for attempt in range(3):
+                if asked:
+                    # After "too many requests" a full minute, in case only the
+                    # minute's share was used up.
+                    wait(65 if attempt else SECONDS_BETWEEN)
+                asked += 1
+                draft = generate.write_draft(case.question, case.passages)
+                error = generate.last_error if draft is None else None
+                if error != "HTTP 429":
+                    break
+            if (error or "").startswith("HTTP"):
+                return f"{error} after {number - 1} of {len(missing)}"
+        # An error that isn't HTTP is a reply nobody can use. That counts as one,
+        # because the app would quote the document instead.
+        record = asdict(case) | {
             "model": generate._MODEL,
             "date": time.strftime("%Y-%m-%d"),
-            # A reply that isn't usable counts as one: the app would quote instead.
-            "error": generate.last_error if draft is None else None,
+            "error": error,
             "draft": None if draft is None else asdict(draft),
         }
         with open(path, "a", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
-        print(f"{number}/{len(missing)} {case.question.id}", flush=True)
+        print(f"{number}/{len(missing)} {case.id}", flush=True)
     return None
 
 
-def report(cases: list[Case], known: dict[str, dict], part: str) -> str:
-    missing = sum(not case.weak and case.key not in known for case in cases)
+def report(ids: set[str], known: dict[str, dict], part: str) -> str:
+    """Count what is recorded for these questions."""
+    missing = len(ids - known.keys())
     if missing:
-        return f"Not measured yet: {missing} of {len(cases)} questions still have to be asked."
+        return f"Not measured yet: {missing} of {len(ids)} questions still have to be asked."
 
-    claims = valid = shown = shown_with_evidence = unusable = 0
+    claims = valid = shown = shown_with_evidence = unusable = asked = 0
     refused = {True: 0, False: 0}
     count = {True: 0, False: 0}
-    models, dates = set(), set()
-    for case in cases:
-        answerable = case.question.answerable
+    records = [known[name] for name in sorted(ids)]
+    for record in records:
+        answerable = record["answerable"]
         count[answerable] += 1
-        if case.weak:
+        if record["weak"]:
             refused[answerable] += 1
             continue
-        record = known[case.key]
-        models.add(record["model"])
-        dates.add(record["date"])
+        asked += 1
         if record["draft"] is None:
             unusable += 1
             continue
         raw = record["draft"]
         draft = generate.Draft(raw["answered"], [generate.Claim(**c) for c in raw["claims"]])
-        checked = answer.check(draft, case.hits)
         if not draft.answered:
             refused[answerable] += 1
             continue
+        hits = [answer.Hit(n, Chunk(p, 0, len(p))) for n, p in enumerate(record["passages"])]
+        checked = answer.check(draft, hits)
         claims += len(draft.claims)
         valid += len(checked.sentences)
         if answerable:
             shown += len(checked.sentences)
             shown_with_evidence += sum(
-                s.source in case.sources_with_evidence for s in checked.sentences
+                s.source in record["with_evidence"] for s in checked.sentences
             )
-    first, last = min(dates, default="-"), max(dates, default="-")
     rows = [
         ("Sentences whose quote is in the passage they name, before the check", valid, claims),
         ("Shown sentences that name a passage with the known evidence", shown_with_evidence, shown),
         ("Refuses when it should refuse", refused[False], count[False]),
         ("Refuses when it should answer", refused[True], count[True]),
-        ("Replies that weren't usable", unusable, sum(not case.weak for case in cases)),
+        ("Replies that weren't usable", unusable, asked),
     ]
-    lines = [f"| {part.capitalize()} half, {', '.join(sorted(models))} | |", "|---|---|"]
+    models = ", ".join(sorted({record["model"] for record in records}))
+    dates = [record["date"] for record in records]
+    lines = [f"| {part.capitalize()} half, {models} | |", "|---|---|"]
     lines += [f"| {name} | {score.percent(hits, n) if n else '-'} |" for name, hits, n in rows]
-    lines += ["", f"Recorded from {first} to {last}."]
+    lines += ["", f"Recorded from {min(dates)} to {max(dates)}."]
     return "\n".join(lines)
+
+
+def ids_of(part: str) -> set[str]:
+    return {q.id for q in score.load_questions() if q.part == part}
 
 
 def main() -> None:
@@ -166,14 +182,13 @@ def main() -> None:
         parser.error("the README shows the final half")
 
     path = FOLDER / f"{args.part}.jsonl"
-    cases = make_cases(args.part)
     if not (args.report or args.readme):
         if not KEY.strip():
             sys.exit("Set LLM_API_KEY first. See eval/README.md.")
         os.environ["LLM_API_KEY"] = KEY
-        if stopped := ask_missing(cases, path):
+        if stopped := ask_missing(make_cases(args.part), path):
             print(f"Stopped: {stopped}. Run this again later, it goes on from here.")
-    text = report(cases, load(path), args.part)
+    text = report(ids_of(args.part), load(path), args.part)
     print(f"\n{text}")
     if args.readme:
         readme = score.README.read_text(encoding="utf-8")

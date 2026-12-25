@@ -6,21 +6,21 @@ import pytest
 
 import answers
 from app import generate
-from app.answer import MIN_CLOSENESS, Hit
 from app.generate import Claim, Draft
-from tests.test_eval import model_is_there, question
 
 PASSAGE = "The warranty lasts two years. Returns are free."
 
 
-def case(name: str, answerable=True, score=0.9, evidence=(0,)) -> answers.Case:
-    hit = Hit(0, answers.score.Chunk("a", 0, len(PASSAGE), PASSAGE), score)
-    asked = question(id=name, answerable=answerable)
-    return answers.Case(asked, [hit], score < MIN_CLOSENESS, list(evidence), key=name)
+def case(name: str, answerable=True, weak=False, evidence=(0,), setup="today") -> answers.Case:
+    return answers.Case(name, "Why?", answerable, weak, [PASSAGE], list(evidence), setup)
 
 
 GOOD = Draft(True, [Claim("Two years.", 1, "warranty lasts two years")])
 NO = Draft(False, [])
+
+
+def count(cases, path):
+    return answers.report({c.id for c in cases}, answers.load(path), "final")
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def test_it_goes_on_the_next_day_where_it_stopped(llm, tmp_path):
     left = llm(GOOD, "HTTP 429", "HTTP 429", "HTTP 429")
     assert answers.ask_missing(cases, path, waits.append) == "HTTP 429 after 1 of 3"
     assert left == [] and waits == [16, 65, 65]
-    assert answers.report(cases, answers.load(path), "final").startswith("Not measured yet: 2 of 3")
+    assert count(cases, path).startswith("Not measured yet: 2 of 3")
 
     llm(NO, GOOD)
     assert answers.ask_missing(cases, path, waits.append) is None
@@ -65,7 +65,7 @@ def test_a_wrong_key_saves_nothing(llm, tmp_path):
 
 def test_weak_evidence_costs_no_question(llm, tmp_path):
     llm()
-    weak = case("1", answerable=False, score=MIN_CLOSENESS - 0.1)
+    weak = case("1", answerable=False, weak=True)
     assert answers.ask_missing([weak], tmp_path / "final.jsonl", print) is None
 
 
@@ -79,14 +79,14 @@ def test_the_count(llm, tmp_path):
         case("one of two is made up", evidence=()),  # and the other isn't the known evidence
         case("wrongly refused"),
         case("rightly refused", answerable=False),
-        case("rightly refused, too far away", answerable=False, score=0.1),
+        case("rightly refused, too far away", answerable=False, weak=True),
         case("wrongly answered", answerable=False),
         case("no use"),
     ]
     llm(GOOD, two, NO, NO, GOOD, "JSONDecodeError")
     path = tmp_path / "final.jsonl"
     assert answers.ask_missing(cases, path, lambda _: None) is None
-    text = answers.report(cases, answers.load(path), "final")
+    text = count(cases, path)
     assert "before the check | 3/4 = 75%" in text
     assert "known evidence | 1/2 = 50%" in text
     assert "when it should refuse | 2/3 = 67%" in text
@@ -94,10 +94,19 @@ def test_the_count(llm, tmp_path):
     assert "weren't usable | 1/6 = 17%" in text
 
 
-def test_the_readme_shows_what_is_recorded(monkeypatch):
-    monkeypatch.setattr(answers.score.embed, "available", model_is_there)
+def test_replies_to_an_older_prompt_are_asked_again(llm, tmp_path):
+    path = tmp_path / "final.jsonl"
+    llm(NO)
+    answers.ask_missing([case("1", setup="yesterday")], path, print)
+    assert "when it should answer | 1/1" in count([case("1")], path)
+    llm(GOOD)
+    assert answers.ask_missing([case("1")], path, print) is None
+    assert "when it should answer | 0/1" in count([case("1")], path)
+
+
+def test_the_readme_shows_what_is_recorded():
     known = answers.load(answers.FOLDER / "final.jsonl")
-    text = answers.report(answers.make_cases("final"), known, "final")
+    text = answers.report(answers.ids_of("final"), known, "final")
     readme = answers.score.README.read_text(encoding="utf-8")
     shown = readme.split(answers.START)[1].split(answers.END)[0].strip()
     assert shown == text, "Run: python eval/answers.py --part final --readme"
