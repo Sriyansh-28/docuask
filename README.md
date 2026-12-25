@@ -93,8 +93,8 @@ The suite runs against a real Postgres. It covers what one visitor can see of
 another, search by meaning and its background job, uploads that work and uploads that fail, documents in other languages,
 retrieval and `/ask`, the LLM call (against a local stand-in, because CI has no
 key), `/feedback`, `/stats`, and the limits. CI runs all of this on every push. It then starts the container with 512 MB of memory and runs
-[`scripts/smoke.py`](./scripts/smoke.py) against it, and measures the memory table
-below.
+[`scripts/smoke.py`](./scripts/smoke.py) against it, measures the memory table below,
+and runs the [quality gate](#answer-quality).
 
 ## API
 
@@ -256,7 +256,16 @@ Run it with `python eval/score.py`. The tables show recorded runs
 ([`eval/results/`](./eval/results)). CI fails when the search or the questions changed
 and nobody measured again. On another computer the numbers can differ a little, because
 processors round this shrunken model differently: once, the MRR moved by 0.02 while
-Recall@5 stayed the same. The questions, the sources and their licences are in
+Recall@5 stayed the same.
+
+**The gate.** `python eval/gate.py` compares the 91 tuning questions with
+[`eval/baseline.json`](./eval/baseline.json), one by one. CI fails when more of them
+were lost than chance explains. With nothing won, that is from five lost questions on.
+A smaller drop passes, because 91 questions can't tell it from noise. The baseline only
+changes when somebody saves a new one, so small drops add up until the gate closes. It
+needs no LLM.
+
+The questions, the sources and their licences are in
 [`eval/`](./eval/README.md).
 
 ## Limits
@@ -320,7 +329,7 @@ docuask/
   Dockerfile            # single-image build (frontend + API)
   render.yaml           # free deployment on Render
   docker-compose.yml    # the same container on your machine
-  .github/workflows/    # CI: tests, frontend build, container check
+  .github/workflows/    # CI: tests, quality gate, frontend build, container check
 ```
 
 ## Tech stack

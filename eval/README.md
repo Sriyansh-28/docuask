@@ -16,6 +16,9 @@ next to it, the quote that should answer it. Write one of these in `checked`:
 Save it as "CSV UTF-8", then run `python eval/score.py --readme`. That updates
 the number of checked questions in the README.
 
+If you dropped or changed a question, also run `python eval/gate.py --save`, because the
+gate only compares questions that are still the same.
+
 | Column | Meaning |
 |---|---|
 | `evidence` | Exact quotes from the documents. If there are several, separated by `\|\|`, any one of them is enough |
@@ -50,6 +53,13 @@ table again.
 - The best of nine was picked on these questions, so part of its lead is luck. On the
   final half (`python eval/compare.py --final`) the gain is +7% (-3% to +18%), from 76%
   to 83%. It points the same way, but it is not proven there.
+
+## The gate
+
+`python eval/gate.py` fails when the search got worse than in `baseline.json` by more
+than the noise. CI runs it on every push. If a change is worth a loss, run it with
+`--save` and explain why in the pull request. The changed file shows which questions were
+lost.
 
 ## Answers from a real LLM
 
