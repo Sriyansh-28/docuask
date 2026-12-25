@@ -40,7 +40,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Metrics</h2>
+        <h2 className="text-lg font-semibold">Your questions</h2>
         <button
           onClick={load}
           className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 ring-1 ring-slate-200 transition hover:bg-slate-50"

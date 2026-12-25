@@ -3,14 +3,16 @@
 import io
 import threading
 import time
+from uuid import uuid4
 
 import numpy as np
 from fastapi.testclient import TestClient
 
 from app import main, parsing
 from app.main import app
+from app.parsing import Chunk
 from app.retrieval import MAX_TERMS, DocumentIndex
-from app.store import DocumentStore
+from app.store import IndexCache, IndexedDocument
 
 client = TestClient(app)
 
@@ -80,21 +82,47 @@ def test_two_questions_at_once_build_the_index_once(monkeypatch):
     assert len(built) == 1
 
 
-def test_store_drops_the_least_recently_used_document():
-    store = DocumentStore(max_total_chars=250)
-    first, second = store.add(["a"], 100), store.add(["b"], 100)
-    store.get(first.id)
-    third = store.add(["c"], 100)
-    assert first.id in store and third.id in store
-    assert second.id not in store
+def _indexed(num_chars: int) -> IndexedDocument:
+    return IndexedDocument([Chunk("text", 0, num_chars)], index=None)
 
 
-def test_store_always_keeps_the_newest_document():
-    store = DocumentStore(max_total_chars=10)
-    store.add(["a"], 5)
-    big = store.add(["b"], 100)
-    assert store.get(big.id) is big
-    assert len(store) == 1
+def test_cache_drops_the_least_recently_used_document():
+    cache = IndexCache(max_total_chars=250)
+    first, second, third = uuid4(), uuid4(), uuid4()
+    cache.put(first, _indexed(100))
+    cache.put(second, _indexed(100))
+    cache.get(first)
+    cache.put(third, _indexed(100))
+    assert first in cache and third in cache
+    assert second not in cache
+
+
+def test_cache_always_keeps_the_newest_document():
+    cache = IndexCache(max_total_chars=10)
+    cache.put(uuid4(), _indexed(5))
+    big, document = uuid4(), _indexed(100)
+    cache.put(big, document)
+    assert cache.get(big) is document
+    assert len(cache) == 1
+
+
+def test_old_indexes_are_dropped_before_a_new_one_is_built(monkeypatch):
+    """Building is the moment that needs the most memory."""
+    monkeypatch.setattr(main.cache, "max_total_chars", 100)
+    held = []
+
+    class Index(DocumentIndex):
+        def __init__(self, chunks):
+            held.append(len(main.cache))
+            super().__init__(chunks)
+
+    monkeypatch.setattr(main, "DocumentIndex", Index)
+    for _ in range(4):
+        text = "The warranty lasts two years, not one."  # two of these fit
+        doc_id = client.post("/documents", data={"text": text}).json()["document_id"]
+        body = {"document_id": doc_id, "question": "How long is the warranty?"}
+        assert client.post("/ask", json=body).status_code == 200
+    assert held == [0, 1, 1, 1]
 
 
 def test_index_is_built_in_float32():

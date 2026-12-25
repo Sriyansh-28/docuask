@@ -6,12 +6,16 @@ empty input, and oversize input.
 """
 
 import io
+import json
+import re
 
 import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 
+from app import main
 from app.main import MAX_UPLOAD_BYTES, app
+from app.parsing import PAGE_BREAK, chunk_document, chunk_text
 from smoke import make_pdf
 
 client = TestClient(app)
@@ -137,3 +141,65 @@ def test_length_limit_counts_characters_not_bytes():
     response = client.post("/documents", files={"text": (None, text)})
     assert response.status_code == 201, response.text
     assert response.json()["num_chars"] == len(text)
+
+
+# --- pages and positions ---
+
+
+def _source(data: bytes, question: str) -> dict:
+    document_id = _upload_pdf(data).json()["document_id"]
+    return client.post("/ask", json={"document_id": document_id, "question": question}).json()
+
+
+def test_a_source_knows_its_page():
+    filler = "Nothing to see here, please move along. " * 40  # longer than one passage
+    data = make_pdf(["", filler, filler, "The warranty lasts 24 months.", filler])
+    source = _source(data, "How long is the warranty?")
+    assert "24 months" in source["source_passage"]
+    assert source["first_page"] <= 4 <= source["last_page"]
+    assert source["first_page"] >= 3  # the empty first page was counted
+
+
+def test_pasted_text_has_no_pages():
+    text = "First page.\fSecond page."
+    document_id = client.post("/documents", data={"text": text}).json()["document_id"]
+    body = {"document_id": document_id, "question": "Second?"}
+    assert client.post("/ask", json=body).json()["first_page"] is None
+
+
+@pytest.mark.parametrize("empty", [[], [0], [1], [0, 1, 4], [4]])
+def test_chunks_point_to_the_right_place(empty):
+    pages = ["" if n in empty else f"page{n}  \n word " * 90 for n in range(5)]
+    whole = " ".join("\n".join(pages).split())
+    chunks = chunk_document(PAGE_BREAK.join(pages), has_pages=True)
+    assert [c.text for c in chunks] == chunk_text("\n".join(pages))
+    for chunk in chunks:
+        assert whole[chunk.start : chunk.end] == chunk.text
+        # Every page named in the passage is in its range, and the ends are exact.
+        named = [int(n) for n in re.findall(r"page(\d)", chunk.text)]
+        assert chunk.first_page <= named[0] + 1
+        assert (chunk.first_page, chunk.last_page) == (named[0] + 1, named[-1] + 1)
+
+
+def test_characters_a_database_cannot_hold(monkeypatch):
+    bad = "The warranty\x00 lasts 24\ud800 months."
+    monkeypatch.setattr(main, "extract_pdf_text", lambda *_: bad)
+    document_id = _upload_pdf(b"%PDF-1.4").json()["document_id"]
+    # As escapes, the way a browser would send them.
+    body = json.dumps({"document_id": document_id, "question": "The\x00 warranty\ud800?"})
+    reply = client.post("/ask", content=body, headers={"content-type": "application/json"})
+    assert reply.status_code == 422, reply.text
+    body = json.dumps({"document_id": document_id, "question": "The\x00 warranty?"})
+    reply = client.post("/ask", content=body, headers={"content-type": "application/json"})
+    assert "warranty" in reply.json()["source_passage"]
+
+    reply = client.post("/documents", data={"text": "The filter\x00 is blue."})
+    assert reply.status_code == 201
+
+
+def test_odd_ids_are_simply_not_found():
+    for odd in ("does-not-exist", "0", "\x00", "a" * 500):
+        body = {"document_id": odd, "question": "Hello?"}
+        assert client.post("/ask", json=body).status_code == 404
+        body = {"interaction_id": odd, "feedback": "up"}
+        assert client.post("/feedback", json=body).status_code == 404

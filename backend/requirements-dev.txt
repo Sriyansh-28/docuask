@@ -3,3 +3,5 @@
 httpx==0.29.0
 pytest==9.2.0
 ruff==0.17.8
+# A Postgres with pgvector, for tests on a computer that has none.
+pixeltable-pgserver==0.7.2

@@ -1,17 +1,45 @@
-# The container that gets deployed, with the free host's 512 MB of memory.
+# The container that gets deployed, with the free host's 512 MB of memory, and a
+# Postgres next to it. The passwords below only protect this local database,
+# which can't be reached from outside.
 services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: local-owner-password
+      POSTGRES_DB: docuask
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username", "postgres", "--dbname", "docuask", "--host", "127.0.0.1"]
+      interval: 2s
+      retries: 30
+
+  # Creates the tables and the app's role, then stops. Only this step knows the
+  # owner's password.
+  migrate:
+    build: .
+    command: python -m app.migrate
+    environment:
+      OWNER_DATABASE_URL: postgresql://postgres:local-owner-password@db/docuask
+      APP_DB_PASSWORD: local-app-password
+    depends_on:
+      db:
+        condition: service_healthy
+
   app:
     build: .
     ports:
       - "8080:10000"
     environment:
       PORT: "10000"  # what Render uses
-      DOCUASK_DB: /data/docuask.db
+      DATABASE_URL: postgresql://docuask_app:local-app-password@db/docuask
+      SESSION_SECRET: ${SESSION_SECRET:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
-    volumes:
-      - data:/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     mem_limit: 512m
     memswap_limit: 512m
 
 volumes:
-  data:
+  database:

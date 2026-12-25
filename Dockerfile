@@ -24,11 +24,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
 COPY --from=frontend /fe/dist ./static
 
-# Not root. /data is for a mounted volume; without one, the usage numbers go to
-# /tmp and are lost on a restart.
-RUN useradd --create-home docuask && mkdir /data && chown docuask /data
+# Not root. Nothing is kept in the container: documents are in Postgres.
+RUN useradd --create-home docuask
 USER docuask
-ENV DOCUASK_DB=/tmp/docuask.db
 
 # Hosts pass the port to listen on as $PORT.
 EXPOSE 7860

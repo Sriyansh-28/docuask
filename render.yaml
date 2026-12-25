@@ -1,4 +1,5 @@
-# Free deployment on Render: New > Blueprint > choose this repository.
+# Free deployment on Render: New > Blueprint > choose this repository. Set up the
+# database first, see "Deploy for free" in the README.
 services:
   - type: web
     name: docuask
@@ -6,6 +7,12 @@ services:
     plan: free
     healthCheckPath: /api/health
     envVars:
+      # The pooled Neon address, with docuask_app as the user. Never the owner.
+      - key: DATABASE_URL
+        sync: false
+      # Signs the cookies. Render makes one up and keeps it.
+      - key: SESSION_SECRET
+        generateValue: true
       # A free Groq key, for written answers. Render asks for it once, when the
       # service is created. Leave it empty to quote the document instead.
       - key: LLM_API_KEY

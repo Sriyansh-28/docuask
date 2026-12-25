@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import DocumentUploader from "./DocumentUploader";
 import Chat from "./Chat";
 import Dashboard from "./Dashboard";
+import DocumentList from "./DocumentList";
 import { getHealth } from "./api";
 
 // Minimal hash routing keeps the dashboard on its own URL (/#/dashboard)
@@ -84,6 +85,7 @@ export default function App() {
               questions about it.
             </p>
             <DocumentUploader onReady={setDoc} />
+            <DocumentList onOpen={setDoc} />
           </div>
         )}
       </main>

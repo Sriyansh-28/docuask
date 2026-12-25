@@ -2,6 +2,9 @@
 
 cd backend && python ../scripts/memory.py
 
+Needs DATABASE_URL, the address of a Postgres that `python -m app.migrate` has
+set up. Its memory isn't counted: on a free host it runs somewhere else.
+
 Starts a fresh server for each case, uploads documents, asks one question about
 each, and prints the most memory the server ever held.
 """
@@ -9,11 +12,10 @@ each, and prints the most memory the server ever held.
 import os
 import subprocess
 import sys
-import tempfile
 import threading
 from pathlib import Path
 
-from smoke import LARGEST, ask, long_text, upload, upload_pdf, wait_until_awake
+from smoke import LARGEST, Visitor, long_text, wait_until_awake
 
 BACKEND = Path(__file__).resolve().parents[1] / "backend"
 BASE = "http://127.0.0.1:7899"
@@ -35,41 +37,40 @@ def as_pages(text: str) -> list[str]:
 
 
 def run(texts: list[str], together: bool, pdf: bool = False) -> int:
-    with tempfile.TemporaryDirectory() as folder:
-        env = dict(os.environ, DOCUASK_DB=f"{folder}/test.db")
-        env.pop("LLM_API_KEY", None)
-        server = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "app.server:root", "--port", "7899",
-             "--log-level", "error"],
-            cwd=BACKEND, env=env,
-        )
-        try:
-            wait_until_awake(BASE, 60)
-            failures = []
+    env = dict(os.environ)
+    env.pop("LLM_API_KEY", None)
+    server = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "app.server:root", "--port", "7899",
+         "--log-level", "error"],
+        cwd=BACKEND, env=env,
+    )
+    try:
+        wait_until_awake(BASE, 60)
+        failures = []
 
-            def use(text: str) -> None:
-                status, document = (
-                    upload_pdf(BASE, as_pages(text)) if pdf else upload(BASE, text)
-                )
-                if status == 201:
-                    status, document = ask(BASE, document["document_id"], text[5000:5060])
-                # With several at once, an early document may already be dropped.
-                if status not in (200, 404):
-                    failures.append(document)
+        def use(text: str) -> None:
+            visitor = Visitor(BASE)  # one workspace only has room for two
+            status, reply = (
+                visitor.upload_pdf(as_pages(text)) if pdf else visitor.upload(text)
+            )
+            if status == 201:
+                status, reply = visitor.ask(reply["document_id"], text[5000:5060])
+            if status != 200:
+                failures.append(reply)
 
-            threads = [threading.Thread(target=use, args=(text,)) for text in texts]
-            for thread in threads:
-                thread.start()
-                if not together:
-                    thread.join()
-            for thread in threads:
+        threads = [threading.Thread(target=use, args=(text,)) for text in texts]
+        for thread in threads:
+            thread.start()
+            if not together:
                 thread.join()
-            if failures:
-                raise RuntimeError(failures[0])
-            return peak_mb(server.pid)
-        finally:
-            server.terminate()
-            server.wait()
+        for thread in threads:
+            thread.join()
+        if failures:
+            raise RuntimeError(failures[0])
+        return peak_mb(server.pid)
+    finally:
+        server.terminate()
+        server.wait()
 
 
 def main() -> None:

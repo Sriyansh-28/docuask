@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from bisect import bisect_right
+from dataclasses import dataclass
 from typing import BinaryIO
 
 from pypdf import PdfReader
@@ -20,6 +22,29 @@ from pypdf import PdfReader
 _MARKS = "".join(c for c in map(chr, range(0x300, 0x1200)) if unicodedata.category(c)[0] == "M")
 _NO_SPACES = "\u3040-\u30ff\u3400-\u9fff"
 _TOKEN_RE = re.compile(f"[{_NO_SPACES}]|(?:[^\\W_{_NO_SPACES}]|[{_MARKS}])+")
+
+
+CHUNK_SIZE = 1000
+CHUNK_OVERLAP = 150
+
+# Between the pages of a PDF. It counts as white space, so it changes nothing for
+# code that doesn't care about pages.
+PAGE_BREAK = "\f"
+
+# Postgres can't store NUL, and half of a surrogate pair isn't valid UTF-8.
+# Damaged PDFs contain both, and JSON can carry both.
+_UNSTORABLE_RE = re.compile("[\x00\ud800-\udfff]")
+
+
+@dataclass(frozen=True)
+class Chunk:
+    """A passage, and where it is in the document."""
+
+    text: str
+    start: int  # in the document's text with its white space tidied up
+    end: int
+    first_page: int | None = None  # from 1, or None when there are no pages
+    last_page: int | None = None
 
 
 class DocumentError(Exception):
@@ -35,12 +60,20 @@ def tokenize(text: str) -> list[str]:
     return _TOKEN_RE.findall(text.lower())
 
 
+def storable(text: str) -> str:
+    """Replace the few characters that a database can't hold."""
+    return _UNSTORABLE_RE.sub("\ufffd", text)
+
+
 def has_words(text: str) -> bool:
     return _TOKEN_RE.search(text) is not None
 
 
 def extract_pdf_text(file: BinaryIO, max_chars: int | None = None) -> str:
     """Extract text from a PDF, raising ``DocumentError`` on any failure.
+
+    The pages are separated by ``PAGE_BREAK``, also around an empty page, so that
+    the page numbers stay right.
 
     Handles the failure modes called out in the spec: unreadable/broken files,
     password-protected files, and PDFs with no selectable text (e.g. scans).
@@ -70,14 +103,14 @@ def extract_pdf_text(file: BinaryIO, max_chars: int | None = None) -> str:
     total = 0
     try:
         for page in reader.pages:
-            pages.append(page.extract_text() or "")
+            pages.append((page.extract_text() or "").replace(PAGE_BREAK, "\n"))
             total += len(pages[-1])
             if max_chars is not None and total > max_chars:
                 break
     except Exception as exc:
         raise DocumentError("The text of this PDF could not be extracted.") from exc
 
-    text = "\n".join(pages).strip()
+    text = PAGE_BREAK.join(pages)
     if not has_words(text):
         raise DocumentError(
             "No readable text was found in this PDF. It may be a scanned image."
@@ -85,7 +118,9 @@ def extract_pdf_text(file: BinaryIO, max_chars: int | None = None) -> str:
     return text
 
 
-def chunk_text(text: str, chunk_size: int = 1000, overlap: int = 150) -> list[str]:
+def chunk_text(
+    text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP
+) -> list[str]:
     """Split text into overlapping character windows.
 
     Whitespace is normalised first so chunks are compact. Overlap keeps context
@@ -110,4 +145,24 @@ def chunk_text(text: str, chunk_size: int = 1000, overlap: int = 150) -> list[st
         if end == n:
             break
         start = end - overlap
+    return chunks
+
+
+def chunk_document(text: str, has_pages: bool) -> list[Chunk]:
+    """Cut a document into passages that know their place and their pages."""
+    page_starts, length = [], 0
+    if has_pages:
+        for page in text.split(PAGE_BREAK):
+            size = len(" ".join(page.split()))
+            # An empty page starts where the next one does, so bisect skips it.
+            page_starts.append(length)
+            length += size + 1 if size else 0
+
+    chunks = []
+    for number, piece in enumerate(chunk_text(text, CHUNK_SIZE, CHUNK_OVERLAP)):
+        start = number * (CHUNK_SIZE - CHUNK_OVERLAP)
+        end = start + len(piece)
+        first = bisect_right(page_starts, start) if has_pages else None
+        last = bisect_right(page_starts, end - 1) if has_pages else None
+        chunks.append(Chunk(piece, start, end, first, last))
     return chunks

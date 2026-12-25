@@ -30,3 +30,6 @@ backend/static/
 .idea/
 .vscode/
 *.swp
+
+# Local database of scripts/dev.py
+backend/.postgres/

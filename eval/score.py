@@ -27,16 +27,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 README = HERE.parent / "README.md"
 sys.path.insert(0, str(HERE.parent / "backend"))
-# Before the app is imported: no LLM calls, and no rows in the real database.
-os.environ["LLM_API_KEY"] = ""
-os.environ["DOCUASK_DB"] = ":memory:"
+os.environ["LLM_API_KEY"] = ""  # no LLM calls
 
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app.main import app  # noqa: E402
-from app.parsing import chunk_text  # noqa: E402
+from app.answer import answer_question  # noqa: E402
+from app.parsing import chunk_document  # noqa: E402
 from app.retrieval import DocumentIndex  # noqa: E402
-from app.store import DocumentStore  # noqa: E402
 
 DOMAINS = ("contracts", "devices", "support")
 K = 5
@@ -100,14 +95,12 @@ def load_documents(domain: str) -> dict[str, str]:
 
 
 def make_chunks(documents: dict[str, str]) -> list[Chunk]:
-    """Cut every document with the app's own code, and note where each piece came from."""
-    chunks = []
-    for name, text in documents.items():
-        start = -1
-        for piece in chunk_text(text):
-            start = text.index(piece, start + 1)
-            chunks.append(Chunk(name, start, start + len(piece), piece))
-    return chunks
+    """Cut every document with the app's own code."""
+    return [
+        Chunk(name, piece.start, piece.end, piece.text)
+        for name, text in documents.items()
+        for piece in chunk_document(text, has_pages=False)
+    ]
 
 
 def find_evidence(question: Question, documents: dict[str, str]) -> list[tuple[str, int, int]]:
@@ -140,48 +133,33 @@ def first_hit(ranking: list[int], chunks: list[Chunk], places: list) -> int | No
     return None
 
 
-def score_collection(
-    questions: list[Question], documents: dict[str, str], client: TestClient, store: DocumentStore
-) -> Iterator[Result]:
+def score_collection(questions: list[Question], documents: dict[str, str]) -> Iterator[Result]:
     chunks = make_chunks(documents)
     texts = [c.text for c in chunks]
-    document = store.add(texts, num_chars=sum(map(len, texts)))
-    document.index = DocumentIndex(texts)
+    index = DocumentIndex(texts)
     for question in questions:
-        ranking = [i for i, _ in document.index.search(question.text, k=MRR_DEPTH)]
-        reply = client.post("/ask", json={"document_id": document.id, "question": question.text})
-        reply.raise_for_status()
-        body = reply.json()
+        ranking = [i for i, _ in index.search(question.text, k=MRR_DEPTH)]
+        answer = answer_question(question.text, texts, index)
         yield Result(
             question=question,
             rank=first_hit(ranking, chunks, find_evidence(question, documents)),
             # The app has no way to refuse yet. When it gets one, it has to say so here.
-            answered=bool(body["answer"]) and not body.get("refused", False),
-            score=body["score"],
+            answered=bool(answer.text) and not getattr(answer, "refused", False),
+            score=answer.score,
         )
 
 
 def run(questions: list[Question]) -> list[Result]:
-    # A store of its own, so that no other document gets in the way.
-    from app import db, main
-
-    db.configure(":memory:")
     results = []
-    old_store, main.store = main.store, DocumentStore()
-    try:
-        with TestClient(app) as client:
-            for domain in DOMAINS:
-                asked = [q for q in questions if q.domain == domain]
-                documents = load_documents(domain)
-                if domain == "contracts":
-                    for name in sorted({q.document for q in asked}):
-                        own = [q for q in asked if q.document == name]
-                        one = {name: documents[name]}
-                        results += score_collection(own, one, client, main.store)
-                elif asked:
-                    results += score_collection(asked, documents, client, main.store)
-    finally:
-        main.store = old_store
+    for domain in DOMAINS:
+        asked = [q for q in questions if q.domain == domain]
+        documents = load_documents(domain)
+        if domain == "contracts":
+            for name in sorted({q.document for q in asked}):
+                own = [q for q in asked if q.document == name]
+                results += score_collection(own, {name: documents[name]})
+        elif asked:
+            results += score_collection(asked, documents)
     return results
 
 
