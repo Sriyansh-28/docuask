@@ -27,12 +27,16 @@ FORM = "application/x-www-form-urlencoded"
 
 
 def long_text(size: int, seed: int = 0, vocabulary: int = 60_000) -> str:
-    """Made-up text whose word frequencies fall off the way real text does."""
+    """Made-up text whose word frequencies fall off the way real text does.
+
+    The most frequent words are English, so that the app takes it for English.
+    """
     letters = random.Random(1)
     words = [
         "".join(letters.choices("abcdefghijklmnopqrstuvwxyz", k=letters.randint(3, 9)))
         for _ in range(vocabulary)
     ]
+    words[:4] = ["the", "and", "for", "with"]
     weights = list(accumulate(1 / (rank + 1) for rank in range(vocabulary)))
     picker = random.Random(seed)
     sentences, length = [], 0
@@ -123,6 +127,15 @@ class Visitor:
         status, reply = self.call("/api/ask", body)
         return status, json.loads(reply)
 
+    def wait_until_prepared(self, document_id: str, seconds: int = 180) -> dict:
+        """Wait for the background job. Asking is also what keeps it going."""
+        deadline = time.monotonic() + seconds
+        while True:
+            state = json.loads(self.call(f"/api/documents/{document_id}")[1])
+            if state["search"] != "preparing" or time.monotonic() > deadline:
+                return state
+            time.sleep(0.5)
+
 
 def wait_until_awake(base: str, seconds: int = 180) -> dict:
     deadline = time.monotonic() + seconds
@@ -168,6 +181,13 @@ def main() -> None:
         expect(f"{kind}: the source is shown", "24 months" in answer["source_passage"], answer)
     expect("a PDF: the page is shown", answer["first_page"] == 1, answer)
 
+    if health["search_by_meaning"]:
+        state = visitor.wait_until_prepared(document["document_id"])
+        expect("a PDF: search by meaning is ready", state["search"] == "meaning", state)
+        status, answer = visitor.ask(document["document_id"], question)
+        expect("search by meaning finds it too", "24 months" in answer["source_passage"], answer)
+        expect("and says how close it is", answer["score"] > 0.5, answer)
+
     if health["llm_enabled"]:
         error = json.loads(visitor.call("/api/health")[1])["llm_error"]
         expect("the LLM wrote the answer", answer["generated"], error)
@@ -206,7 +226,7 @@ def main() -> None:
 
     status, stats = visitor.call("/api/stats")
     asked = json.loads(stats)["total_questions"]
-    own = 3 if health["llm_enabled"] else 2
+    own = 2 + health["search_by_meaning"] + health["llm_enabled"]
     expect("only your own questions are counted", asked == own, asked)
 
     status, documents = visitor.call("/api/documents")

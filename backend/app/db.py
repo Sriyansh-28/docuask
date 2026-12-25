@@ -18,10 +18,12 @@ from contextlib import contextmanager
 from datetime import datetime
 from uuid import UUID, uuid4
 
+import numpy as np
 import psycopg
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from .answer import Hit
 from .parsing import Chunk
 
 logger = logging.getLogger("docuask")
@@ -177,7 +179,11 @@ def count_upload(workspace_id: UUID | None) -> None:
 
 
 def add_document(
-    workspace_id: UUID | None, chunks: list[Chunk], num_chars: int, filename: str | None
+    workspace_id: UUID | None,
+    chunks: list[Chunk],
+    num_chars: int,
+    filename: str | None,
+    english: bool,
 ) -> UUID:
     with workspace(workspace_id) as cur:
         # One statement checks and adds, so two uploads at once can't both fit.
@@ -189,9 +195,9 @@ def add_document(
         if cur.rowcount == 0:
             raise LimitReached("Your workspace is full. Delete a document first.")
         cur.execute(
-            "insert into documents (workspace_id, filename, num_chars, num_chunks)"
-            " values (%s, %s, %s, %s) returning id",
-            (workspace_id, filename, num_chars, len(chunks)),
+            "insert into documents (workspace_id, filename, num_chars, num_chunks, english)"
+            " values (%s, %s, %s, %s, %s) returning id",
+            (workspace_id, filename, num_chars, len(chunks), english),
         )
         document_id = cur.fetchone()["id"]
         # Not COPY: Postgres doesn't allow it with row-level security.
@@ -216,7 +222,11 @@ def add_document(
         return document_id
 
 
-_DOCUMENT = "id, filename, num_chars, num_chunks, created_at"
+# "prepared" is how many passages can already be searched by meaning.
+_DOCUMENT = """id, filename, num_chars, num_chunks, english, created_at,
+    (select count(embedding) from chunks
+     where chunks.workspace_id = documents.workspace_id and document_id = documents.id
+    ) as prepared"""
 
 
 def list_documents(workspace_id: UUID | None) -> tuple[list[dict], datetime]:
@@ -248,10 +258,13 @@ def get_chunks(workspace_id: UUID | None, document_id: UUID) -> list[Chunk]:
             " where workspace_id = %s and document_id = %s order by position",
             (workspace_id, document_id),
         )
-        return [
-            Chunk(r["text"], r["start_char"], r["end_char"], r["first_page"], r["last_page"])
-            for r in cur
-        ]
+        return [_chunk(row) for row in cur]
+
+
+def _chunk(row: dict) -> Chunk:
+    return Chunk(
+        row["text"], row["start_char"], row["end_char"], row["first_page"], row["last_page"]
+    )
 
 
 def delete_document(workspace_id: UUID | None, document_id: UUID) -> bool:
@@ -271,25 +284,88 @@ def delete_document(workspace_id: UUID | None, document_id: UUID) -> bool:
         return True
 
 
+# --- search by meaning --------------------------------------------------------
+
+
+def _vector(values: np.ndarray) -> str:
+    return "[" + ",".join(f"{value:.8g}" for value in values.tolist()) + "]"
+
+
+def unprepared_chunks(workspace_id: UUID | None, document_id: UUID, limit: int) -> dict[int, str]:
+    """The next passages that have no vector yet, by position."""
+    with workspace(workspace_id) as cur:
+        cur.execute(
+            "select position, text from chunks"
+            " where workspace_id = %s and document_id = %s and embedding is null"
+            " order by position limit %s",
+            (workspace_id, document_id, limit),
+        )
+        return {row["position"]: row["text"] for row in cur}
+
+
+def save_embeddings(
+    workspace_id: UUID | None, document_id: UUID, vectors: dict[int, np.ndarray]
+) -> None:
+    with workspace(workspace_id) as cur:
+        cur.execute(
+            """
+            update chunks set embedding = new.embedding::vector
+            from unnest(%s::int[], %s::text[]) as new (position, embedding)
+            where workspace_id = %s and document_id = %s and chunks.position = new.position
+            """,
+            (list(vectors), [_vector(v) for v in vectors.values()], workspace_id, document_id),
+        )
+
+
+def search_by_meaning(
+    workspace_id: UUID | None, document_id: UUID, question: np.ndarray, k: int
+) -> list[Hit]:
+    """The ``k`` passages that are closest to the question, best first.
+
+    All vectors have length 1, so the inner product is the cosine similarity.
+    pgvector's <#> gives it with a minus sign, because Postgres sorts upwards.
+    """
+    with workspace(workspace_id) as cur:
+        cur.execute(
+            """
+            select position, text, start_char, end_char, first_page, last_page,
+                   -(embedding <#> %(question)s::vector) as score
+            from chunks
+            where workspace_id = %(workspace)s and document_id = %(document)s
+              and embedding is not null
+            order by embedding <#> %(question)s::vector, position
+            limit %(k)s
+            """,
+            {
+                "question": _vector(question),
+                "workspace": workspace_id,
+                "document": document_id,
+                "k": k,
+            },
+        )
+        return [Hit(row["position"], _chunk(row), row["score"]) for row in cur]
+
+
 # --- questions ----------------------------------------------------------------
 
 
-def start_question(workspace_id: UUID | None, document_id: UUID) -> bool:
-    """Count a question about a document. False if there is no such document."""
+def start_question(workspace_id: UUID | None, document_id: UUID) -> dict | None:
+    """Count a question about a document and return the document, if there is one."""
     with workspace(workspace_id) as cur:
         cur.execute(
-            "select 1 from documents where workspace_id = %s and id = %s",
+            f"select {_DOCUMENT} from documents where workspace_id = %s and id = %s",
             (workspace_id, document_id),
         )
-        if cur.fetchone() is None:
-            return False
+        document = cur.fetchone()
+        if document is None:
+            return None
         cur.execute(
             "update workspaces set questions = questions + 1 where id = %s and questions < %s",
             (workspace_id, MAX_QUESTIONS),
         )
         if cur.rowcount == 0:
             raise LimitReached(f"You can ask {MAX_QUESTIONS} questions a day.")
-        return True
+        return document
 
 
 def log_interaction(

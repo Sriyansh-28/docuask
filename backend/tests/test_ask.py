@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.retrieval import DocumentIndex, best_sentence
+from app.retrieval import KeywordIndex, best_sentence, is_english
 
 client = TestClient(app)
 
@@ -22,9 +22,7 @@ def _ingest(text: str) -> str:
 
 
 def test_index_ranks_relevant_chunk_first():
-    index = DocumentIndex(FACTS)
-    hits = index.search("Where is the Eiffel Tower?", k=1)
-    assert FACTS[hits[0][0]] == FACTS[2]
+    assert KeywordIndex(FACTS).search("Where is the Eiffel Tower?", k=1) == [2]
 
 
 def test_best_sentence_picks_overlapping_sentence():
@@ -77,7 +75,7 @@ def test_ask_unknown_document_returns_404():
     ids=["hindi", "chinese", "punjabi", "german"],
 )
 def test_documents_in_other_languages_can_be_asked_about(facts, question, expected):
-    assert expected in facts[DocumentIndex(facts).search(question, k=1)[0][0]]
+    assert expected in facts[KeywordIndex(facts).search(question, k=1)[0]]
 
     body = {"document_id": _ingest(" ".join(facts)), "question": question}
     response = client.post("/ask", json=body)
@@ -97,3 +95,25 @@ def test_question_has_a_maximum_length():
     assert ok.status_code == 200
     too_long = client.post("/ask", json={"document_id": doc_id, "question": "x" * 1001})
     assert too_long.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("text", "english"),
+    [
+        ("The warranty lasts two years. Returns are free.", True),
+        # A resume has few small words, but it is what many visitors will try.
+        (
+            "Senior software engineer. Python, Java, Kubernetes. Built data pipelines for retail "
+            "analytics. Led a team of five. Bachelor of Technology, 2025.",
+            True,
+        ),
+        ("Die Garantie dauert zwei Jahre. Das Gerät ist in der Werkstatt.", False),
+        ("De garantie is geldig voor de duur van twee jaar en de filters zijn gratis.", False),
+        ("Garanti do saal ki hai or filter har mahine badalna hai to theek rahega", False),
+        ("वारंटी दो साल तक चलती है।", False),
+        ("保修期为两年。", False),
+        ("4711 0815 !!!", False),
+    ],
+)
+def test_only_english_goes_to_the_english_model(text, english):
+    assert is_english(text) is english

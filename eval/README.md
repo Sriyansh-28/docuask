@@ -23,6 +23,33 @@ the number of checked questions in the README.
 | `part` | `tuning` is for trying things out. `final` is only scored at the end |
 | `origin` | Who wrote the question and where the evidence comes from |
 
+## What was tried
+
+On the 91 tuning questions that have an answer. `python eval/compare.py` prints this
+table again.
+
+| Search | Contracts | Devices | Support | All | MRR | Recall@5 against before |
+|---|---|---|---|---|---|---|
+| BM25 + TF-IDF (before) | 67% | 65% | 90% | 74% | 0.57 | - |
+| BM25 alone (now the fallback) | 73% | 71% | 90% | 78% | 0.56 | +4% (+1% to +9%) |
+| Postgres full-text search | 77% | 61% | 87% | 75% | 0.57 | +1% (-8% to +10%) |
+| **Meaning, bge-small-en-v1.5** (now) | 90% | 90% | 93% | 91% | 0.69 | +18% (+9% to +27%) |
+| Meaning, all-MiniLM-L6-v2 | 80% | 87% | 97% | 88% | 0.66 | +14% (+4% to +25%) |
+| Meaning, arctic-embed-xs | 83% | 84% | 90% | 86% | 0.66 | +12% (+3% to +22%) |
+| Meaning, multilingual-e5-small | 73% | 81% | 93% | 82% | 0.64 | +9% (-2% to +20%) |
+| bge fused with full-text search | 87% | 84% | 87% | 86% | 0.65 | +12% (+4% to +21%) |
+| bge fused with BM25 | 93% | 84% | 90% | 89% | 0.67 | +15% (+9% to +23%) |
+
+- The percentages are Recall@5. The last column compares both on the same questions,
+  with a 95% interval.
+- Search by meaning is clearly better than before. Which of the models is best is
+  **not** clear: their differences are within the noise. bge was taken because it
+  scored highest and fits the memory. MiniLM would be twice as fast.
+- Full-text search is as good as the old search and not better. Mixing a keyword
+  search into the vectors didn't help either. So neither was built in.
+- The best of nine was picked on these questions, so part of its lead is luck. The
+  final half will show how much.
+
 ## How the questions were made
 
 - **Contracts.** Claude wrote them from CUAD's labels. "No answer" questions ask

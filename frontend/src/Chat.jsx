@@ -1,10 +1,45 @@
 import { useEffect, useRef, useState } from "react";
-import { askQuestion, sendFeedback } from "./api";
+import { askQuestion, getDocument, sendFeedback } from "./api";
 
 // A single turn. Assistant turns carry the source passage so it can be shown
 // under the answer. `pending` marks the in-flight assistant bubble.
 function makeMessage(role, text, extra = {}) {
   return { id: crypto.randomUUID(), role, text, ...extra };
+}
+
+const POLL_MS = 2000;
+
+/** How far the server is with preparing a document. It works on it as long as
+ *  somebody keeps asking, so this also keeps it going. */
+function useProgress(doc) {
+  const [state, setState] = useState(doc);
+
+  useEffect(() => {
+    if (state.search !== "preparing") return undefined;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      getDocument(doc.document_id)
+        // A new object also after an error, so that the next try is planned.
+        .then((fresh) => !cancelled && setState(fresh))
+        .catch(() => !cancelled && setState((old) => ({ ...old })));
+    }, POLL_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [doc.document_id, state]);
+
+  const { search, prepared_chunks: done, num_chunks: all } = state;
+  if (search === "preparing") {
+    return {
+      share: done / all,
+      label: `Improving the search: ${done} of ${all} passages. You can already ask.`,
+    };
+  }
+  return {
+    share: null,
+    label: `${all} passages, searched by ${search === "meaning" ? "meaning" : "keyword"}`,
+  };
 }
 
 /** "page 3", "pages 3–4", or nothing for pasted text. */
@@ -18,6 +53,7 @@ export default function Chat({ doc, onReset }) {
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
+  const progress = useProgress(doc);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -71,7 +107,7 @@ export default function Chat({ doc, onReset }) {
           <p className="truncate text-sm font-semibold text-slate-800">
             {doc.filename || "Pasted text"}
           </p>
-          <p className="text-xs text-slate-400">{doc.num_chunks} chunks indexed</p>
+          <p className="text-xs text-slate-400">{progress.label}</p>
         </div>
         <button
           onClick={onReset}
@@ -80,6 +116,20 @@ export default function Chat({ doc, onReset }) {
           New document
         </button>
       </div>
+
+      {progress.share !== null && (
+        <div
+          role="progressbar"
+          aria-label="Preparing the search"
+          aria-valuenow={Math.round(progress.share * 100)}
+          className="h-1 bg-slate-100"
+        >
+          <div
+            className="h-full bg-emerald-500 transition-all"
+            style={{ width: `${progress.share * 100}%` }}
+          />
+        </div>
+      )}
 
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
         {messages.length === 0 && (

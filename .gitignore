@@ -33,3 +33,5 @@ backend/static/
 
 # Local database of scripts/dev.py
 backend/.postgres/
+backend/model/
+eval/.cache/

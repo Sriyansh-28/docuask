@@ -1,4 +1,4 @@
-"""One question about one set of passages: search them, then answer.
+"""From the passages that were found to an answer.
 
 No database and no HTTP in here, so eval/score.py can run exactly this.
 """
@@ -8,25 +8,30 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .generate import generate_answer
-from .retrieval import DocumentIndex, best_sentence
+from .parsing import Chunk
+from .retrieval import best_sentence
+
+PASSAGES = 3  # how many the LLM gets to read
 
 
-@dataclass
+@dataclass(frozen=True)
+class Hit:
+    position: int
+    chunk: Chunk
+    # How close the meaning is to the question, at most 1. None for a keyword
+    # search, whose scores can't be compared between questions.
+    score: float | None = None
+
+
+@dataclass(frozen=True)
 class Answer:
     text: str
     generated: bool  # by an LLM. Otherwise it is a sentence out of the document
-    passage: int  # the number of the best passage
-    score: float
 
 
-def answer_question(question: str, passages: list[str], index: DocumentIndex) -> Answer:
-    hits = index.search(question, k=3)
-    best, score = hits[0]
+def answer_question(question: str, hits: list[Hit]) -> Answer:
+    written = generate_answer(question, [hit.chunk.text for hit in hits])
+    if written is not None:
+        return Answer(written, generated=True)
     # Without a key, or when the LLM fails, quote the document.
-    written = generate_answer(question, [passages[number] for number, _ in hits])
-    return Answer(
-        text=written if written is not None else best_sentence(passages[best], question),
-        generated=written is not None,
-        passage=best,
-        score=score,
-    )
+    return Answer(best_sentence(hits[0].chunk.text, question), generated=False)

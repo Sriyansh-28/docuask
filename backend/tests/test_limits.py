@@ -5,13 +5,12 @@ import threading
 import time
 from uuid import uuid4
 
-import numpy as np
 from fastapi.testclient import TestClient
 
 from app import main, parsing
 from app.main import app
 from app.parsing import Chunk
-from app.retrieval import MAX_TERMS, DocumentIndex
+from app.retrieval import KeywordIndex
 from app.store import IndexCache, IndexedDocument
 
 client = TestClient(app)
@@ -46,25 +45,16 @@ def test_pdf_reading_stops_once_the_limit_is_passed(monkeypatch):
     assert len(text) > 250  # so the caller can tell it was cut
 
 
-def test_terms_are_capped_when_every_word_is_different():
-    words = [f"w{i}" for i in range(MAX_TERMS + 5_000)]
-    index = DocumentIndex([" ".join(words[i : i + 100]) for i in range(0, len(words), 100)])
-    assert index._faiss.d == MAX_TERMS
-    # A word outside the cap is still found, because BM25 keeps every term.
-    missing = next(w for w in reversed(words) if w not in index._vectorizer.vocabulary_)
-    assert missing in index.chunks[index.search(missing, k=1)[0][0]].split()
-
-
 def test_two_questions_at_once_build_the_index_once(monkeypatch):
     built = []
 
-    class SlowIndex(DocumentIndex):
+    class SlowIndex(KeywordIndex):
         def __init__(self, chunks):
             built.append(1)
             time.sleep(0.2)
             super().__init__(chunks)
 
-    monkeypatch.setattr(main, "DocumentIndex", SlowIndex)
+    monkeypatch.setattr(main, "KeywordIndex", SlowIndex)
     text = "The warranty lasts two years. Returns are free."
     doc_id = client.post("/documents", data={"text": text}).json()["document_id"]
     codes = []
@@ -111,24 +101,18 @@ def test_old_indexes_are_dropped_before_a_new_one_is_built(monkeypatch):
     monkeypatch.setattr(main.cache, "max_total_chars", 100)
     held = []
 
-    class Index(DocumentIndex):
+    class Index(KeywordIndex):
         def __init__(self, chunks):
             held.append(len(main.cache))
             super().__init__(chunks)
 
-    monkeypatch.setattr(main, "DocumentIndex", Index)
+    monkeypatch.setattr(main, "KeywordIndex", Index)
     for _ in range(4):
         text = "The warranty lasts two years, not one."  # two of these fit
         doc_id = client.post("/documents", data={"text": text}).json()["document_id"]
         body = {"document_id": doc_id, "question": "How long is the warranty?"}
         assert client.post("/ask", json=body).status_code == 200
     assert held == [0, 1, 1, 1]
-
-
-def test_index_is_built_in_float32():
-    index = DocumentIndex(["the warranty lasts two years", "returns are free"])
-    assert index._vectorizer.transform(["warranty"]).dtype == np.float32
-    assert index.search("how long is the warranty", k=1)[0][0] == 0
 
 
 def test_only_one_pdf_is_read_at_a_time(monkeypatch):

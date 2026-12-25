@@ -5,3 +5,5 @@ pytest==9.2.0
 ruff==0.17.8
 # A Postgres with pgvector, for tests on a computer that has none.
 pixeltable-pgserver==0.7.2
+# Only for eval/compare.py, which still knows the old search.
+scikit-learn==1.6.0
