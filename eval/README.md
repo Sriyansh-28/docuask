@@ -16,6 +16,9 @@ next to it, the quote that should answer it. Write one of these in `checked`:
 Save it as "CSV UTF-8", then run `python eval/score.py --readme`. That updates
 the number of checked questions in the README.
 
+If you dropped or changed a question, also run `python eval/gate.py --save`, because the
+gate only compares questions that are still the same.
+
 | Column | Meaning |
 |---|---|
 | `evidence` | Exact quotes from the documents. If there are several, separated by `\|\|`, any one of them is enough |

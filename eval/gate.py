@@ -15,6 +15,7 @@ against the same baseline until the gate closes.
 """
 
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -38,10 +39,21 @@ def compare(before: dict[str, bool], now: dict[str, bool]) -> tuple[list[str], l
     return lost, won
 
 
+def questions() -> list[score.Question]:
+    return [q for q in score.load_questions() if q.part == "tuning" and q.answerable]
+
+
+def name_of(question: score.Question) -> str:
+    """Its id, and a mark that changes when the question or its answer is edited."""
+    content = repr((question.text, question.evidence, question.document))
+    return f"{question.id} {hashlib.sha256(content.encode()).hexdigest()[:8]}"
+
+
 def measure() -> dict[str, bool]:
     """For every tuning question with an answer: is it in the first five passages?"""
-    questions = [q for q in score.load_questions() if q.part == "tuning" and q.answerable]
-    return {q.id: rank is not None and rank <= score.K for q, _, rank in score.search(questions)}
+    return {
+        name_of(q): rank is not None and rank <= score.K for q, _, rank in score.search(questions())
+    }
 
 
 def check(before: dict[str, bool], now: dict[str, bool]) -> tuple[bool, str]:

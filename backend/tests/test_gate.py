@@ -1,6 +1,7 @@
 """The gate in CI (eval/gate.py). One that never closes would be worse than none."""
 
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -60,8 +61,18 @@ def test_other_questions_need_a_new_baseline():
 
 def test_the_saved_baseline_is_about_todays_questions():
     before = json.loads(gate.BASELINE.read_text(encoding="utf-8"))
-    questions = score.load_questions()
-    assert before.keys() == {q.id for q in questions if q.part == "tuning" and q.answerable}
+    assert before.keys() == {gate.name_of(q) for q in gate.questions()}
+
+
+def test_a_question_that_was_reworded_is_another_question():
+    """Its number stays the same, but the baseline is about the old wording."""
+    question = gate.questions()[0]
+    names = {gate.name_of(question)}
+    for change in ({"text": "Why?"}, {"evidence": ["Because."]}, {"document": "other"}):
+        names.add(gate.name_of(replace(question, **change)))
+    assert len(names) == 4
+    # Ticking it off in the spreadsheet changes nothing.
+    assert gate.name_of(replace(question, checked=True)) in names
 
 
 def test_saved_vectors_are_not_used_after_the_model_code_changed(tmp_path, monkeypatch):
