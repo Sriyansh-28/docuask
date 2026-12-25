@@ -188,6 +188,9 @@ def test_every_sentence_points_to_its_source(llm):
         ("Two years.", -1, "The warranty lasts two years"),
         ("Two years.", 1, ""),
         ("Two years.", 1, "The"),  # proves nothing
+        # One real quote can't stand for two sentences.
+        ("Two years. It also covers theft.", 1, "The warranty lasts two years"),
+        ("Two years! Really? Yes.", 1, "The warranty lasts two years"),
     ],
 )
 def test_a_sentence_without_a_real_source_is_not_shown(llm, bad):

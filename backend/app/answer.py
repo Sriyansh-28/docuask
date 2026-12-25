@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 
-from .citations import find_quote
+from .citations import find_quote, is_one_sentence
 from .generate import Draft, write_draft
 from .parsing import Chunk
 from .retrieval import best_sentence
@@ -87,7 +87,7 @@ def check(draft: Draft, hits: list[Hit]) -> Answer:
     kept = []
     for claim in draft.claims:
         source = claim.passage - 1
-        if not 0 <= source < len(hits):
+        if not 0 <= source < len(hits) or not is_one_sentence(claim.text):
             continue
         places = find_quote(claim.quote, hits[source].chunk.text)
         if places is not None:

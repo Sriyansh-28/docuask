@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app import answer
 from app.answer import Hit
-from app.citations import find_quote
+from app.citations import find_quote, is_one_sentence
 from app.main import app
 from app.parsing import Chunk
 from app.retrieval import KeywordIndex, best_sentence, is_english
@@ -186,3 +186,24 @@ def test_finding_a_quote_in_other_scripts_and_short_passages():
     assert find_quote("保修期为两年", "说明。保修期为两年。") == [(3, 9)]
     assert find_quote("वारंटी दो साल", "वारंटी दो साल तक चलती है।") is not None
     assert find_quote("Two years.", "Two years.") == [(0, 9)]
+
+
+@pytest.mark.parametrize(
+    ("text", "one"),
+    [
+        ("The warranty lasts two years.", True),
+        ("The warranty lasts two years", True),
+        ("Dr. Smith pays $5,000.50 to Acme Inc. by 1 May.", True),
+        ("See Sec. 4 of the U.S. rules, e.g. No. 7.", True),
+        ("J. Doe signs it (see page 3).", True),
+        ("It lasts two years. It covers theft.", False),
+        ('He said "two years." It covers theft.', False),
+        ("it lasts 24 months. it covers theft", False),
+        ("Really? Yes.", False),
+        ("保修期为两年。退货免费。", False),
+        ("保修期为两年。", True),
+        ("वारंटी दो साल है। रिटर्न मुफ़्त हैं।", False),
+    ],
+)
+def test_one_sentence_or_more(text, one):
+    assert is_one_sentence(text) is one
