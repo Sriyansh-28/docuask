@@ -1,0 +1,35 @@
+Humanitarian Device Exemption
+UPDATE: January 13, 2025
+The U.S. Food and Drug Administration (FDA) issued minor updates to this guidance: Premarket Approval Application and Humanitarian Device Exemption Modular Review.
+This guidance update reflects changes to include the Humanitarian Device Exemption (HDE) modular review process and other minor clarifications.
+In accordance with the Orphan Drug Act (ODA) of 1984, a rare disease is defined as a disease or condition that affects fewer than 200,000 people in the United States. Currently, in the United States, only a portion of the 7,000 known rare diseases have approved treatments. By definition, rare diseases or conditions occur in a small number of patients. As a result, it has been difficult to gather enough clinical evidence to meet the FDA standard of reasonable assurance of safety and effectiveness.
+In order to address this challenge, Congress included a provision in the Safe Medical Devices Act of 1990 to create a regulatory pathway for products intended for diseases or conditions that affect small (rare) populations. This is the Humanitarian Device Exemption (HDE) Program.
+On this page:
+Definitions: HUD & HDE
+Prohibition on Profit
+Annual Distribution Number
+Definitions
+Humanitarian Use Device (HUD): a medical device intended to benefit patients in the treatment or diagnosis of a disease or condition that affects or is manifested in not more than 8,000 individuals in the United States per year (Section 3052 of the 21st Century Cures Act (Pub. L. No. 114-255).
+Humanitarian Device Exemption (HDE): a marketing application for an HUD (Section 520(m) of the Federal Food, Drug, and Cosmetic Act (FD&C Act)). An HDE is exempt from the effectiveness requirements of Sections 514 and 515 of the FD&C Act and is subject to certain profit and use restrictions.
+Prohibition on Profit
+The Food and Drug Administration Amendments Act of 2007 (FDAAA) contained incentives to facilitate development of medical devices for pediatric populations (defined as patients who are younger than 22 years of age).
+Under section 520(m)(6)(A)(i) of the FD&C Act, an HUD is only eligible to be sold for profit after receiving an HDE approval if the device is intended for the treatment or diagnosis of a disease or condition that either:
+occurs in pediatric patients or in a pediatric subpopulation, and such device is labeled for use in pediatric patients or in a pediatric subpopulation in which the disease or condition occurs; OR
+occurs in adult patients and does not occur in pediatric patients or occurs in pediatric patients in such numbers that the development of the device for such patients is impossible, highly impracticable, or unsafe.
+HDE applicants whose devices meet one of the eligibility criteria and wish to sell their HUD for profit should provide adequate supporting documentation to FDA in the original HDE application. HDE holders who wish to sell their devices for profit and who did not submit the request in the original HDE application may submit a supplement and provide adequate supporting documentation to demonstrate that the HUD meets the eligibility criteria.
+Annual Distribution Number
+The number of HDE devices that may be sold for profit is limited to a quantity known as the Annual Distribution Number (ADN). If the FDA determines that an HDE holder is eligible to sell the device for profit, FDA will determine the ADN and notify the HDE holder.
+The ADN is calculated by taking the number of devices reasonably necessary to treat or diagnose an individual per year and multiplying it by 8000. For example, if the typical course of treatment using an HDE device, in accordance with its intended use, requires the use of two devices per patient per year, then the ADN for that HDE device would be 16,000 (i.e., 2 x 8000).
+If the number of devices distributed in a year exceeds the ADN, the sponsor can continue to sell the device but cannot earn a profit for the remainder of the year.
+Resources
+Premarket Approval Application and Humanitarian Device Exemption Modular Review
+Listing of CDRH Humanitarian Device Exemptions Database
+Humanitarian Device Exemption (HDE) Database
+Developing Products for Rare Diseases & Conditions
+Designating Humanitarian Use Device (HUD)
+Humanitarian Device Exemption (HDE) Program - Guidance for Industry and Food and Drug Administration Staff
+Webinar - Humanitarian Device Exemption Program - October 21, 2019
+Humanitarian Use Device (HUD) Designations
+CDRH Learn HDE Modules (section on “How to Study and Market Your Device”)
+eCopy Program for Medical Device Submissions
+Requests for Feedback and Meetings for Medical Device Submissions: The Q-Submission Program

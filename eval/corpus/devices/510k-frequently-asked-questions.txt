@@ -1,0 +1,30 @@
+510(k) Frequently Asked Questions
+On this page:
+Distributors
+Foreign Manufacturers
+Registration
+Quality Management System
+Distributors
+I would like to distribute a manufacturer's product under my own company name. Do I need to submit a 510(k)?
+You generally are required to submit a 510(k) if your device is subject to the requirements arising under section 510(k) of the Federal Food, Drug, and Cosmetic Act (FD&C Act) and you are a manufacturer, including a:
+Finished device manufacturer that manufactures a device according to its own specifications and markets it in the U.S.
+Manufacturer of components or accessories to finished devices that are ready to be used for any intended health-related purpose and packaged or labeled for commercial distribution for such health-related purpose, or devices which of necessity must be further processed by a licensed practitioner or other qualified person to meet the needs of a particular patient.
+Remanufacturer.
+Reprocessor of single-use devices.
+Specifications developer.
+You may also be required to submit a 510(k) if you have made or are about to make significant changes or modifications to the design, components, method of manufacture, or intended use of the existing device.
+As required under 21 CFR 801.1(c), if a device is not manufactured by the person whose name appears on the label, the name shall be qualified by a phrase that reveals the connection such person has with such device; such as, "Manufactured for ABC Company," "Distributed by ABC Company," or any other wording that expresses the facts.
+The distributor must establish and maintain device complaint records (files) in accordance with 21 CFR 803.18(d).
+Foreign Manufacturers
+Can foreign companies submit a Premarket Notification 510(k)?
+Yes. The foreign manufacturer may submit a 510(k) directly to FDA. For convenience, a foreign manufacturer may receive assistance with its submission of a 510(k) from an entity residing in the U.S., such as its required U.S. agent (see 21 CFR 807.40(b)).
+Registration and Listing
+When should a new 510(k) holder register and list?
+A new 510(k) holder must, if not previously entered into an operation described in 21 CFR 807.20(a), register within 30 days after entering into such an operation and submit device listing information, including the FDA-assigned 510(k) premarket notification submission number of the cleared device, at that time.
+The new 510(k) holder must, every fiscal year, during the period beginning on October 1 and ending on December 31, report any new device listings that were not previously reported, including any devices that are the subject of the newly acquired 510(k) clearances. Changes to listing information may also be made at other times, such as when a device is introduced into commercial distribution, when a change is made to a previously listed device, or when a previously listed device is removed from commercial distribution.
+Information on how to register and list is available at FDA’s website, “Device Registration and Listing.”
+Quality Management System Regulations (QMSR)
+Do I need to provide documentation that my facility complies with the QMSR in my 510(k)?
+No. However, if you are submitting a Special 510(k), you can consider providing documentation of conformity with any applicable QMSR-related design and development requirements.
+Do I need to have my facility inspected before I submit a 510(k)?
+No. There is no pre-authorization inspection as a prerequisite to 510(k) clearance. However, you should be prepared for an FDA inspection at any time.

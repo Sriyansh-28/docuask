@@ -1,0 +1,46 @@
+How to Prepare a Traditional 510(k)
+On this page:
+Overview
+Find a Predicate Device
+Locate Guidance Documents
+Content of a Traditional 510(k)
+How to Submit a 510(k)
+User Fees for a Traditional 510(k)
+Resources
+Overview
+There are three types of Premarket Notification 510(k)s that may be submitted to the FDA: Traditional, Special, and Abbreviated. In 1998, the FDA developed both the Special and Abbreviated 510(k) Programs to facilitate the review of certain types of submissions subject to 510(k) requirements. These Programs were previously described in The New 510(k) Paradigm guidance. In 2019, the FDA split The New 510(k) Paradigm into two distinct guidance documents: The Special 510(k) Program and The Abbreviated 510(k) Program. The Special 510(k) and Abbreviated 510(k) submission types can be used when a 510(k) submission meets certain factors.
+The Traditional 510(k) Program can be used under any circumstance to seek marketing authorization of a device through the 510(k) Program.
+There is no Premarket Notification 510(k) "form" to complete. A 510(k) is a submission containing information required under 21 CFR 807.87. All 510(k)s are based on the concept of substantial equivalence (SE) to a legally marketed device, also referred to as a predicate. All 510(k)s provide a comparison between the device to be marketed and the predicate device or devices.
+For more information on the regulatory framework, policies, and practices underlying the FDA's 510(k) review, please refer to the guidance The 510(k) Program: Evaluating Substantial Equivalence in Premarket Notification [510(k)].
+Find a Predicate Device
+You should identify a primary predicate device which is most similar to the device you intend on submitting through the 510(k) Program with respect to indications for use and technological characteristics. Under certain circumstances, you may claim SE to more than one predicate. We recommend the 510(k) number of the predicate device(s) be identified. Please refer to How to Find and Effectively Use Predicate Devices for additional guidance.
+Locate Guidance Documents
+For more information on the regulatory framework, policies, and practices underlying the FDA's 510(k) review process, please refer to the guidance The 510(k) Program: Evaluating Substantial Equivalence in Premarket Notification [510(k)].
+The FDA issues guidance documents to communicate the Agency's recommendations to industry. These documents are available through the Guidance Documents page.
+Device-specific guidance documents may describe in detail the information for inclusion in the 510(k) submission to facilitate the FDA's review for that particular type of device. We recommend that device-specific guidance documents be consulted at the device planning stage. In addition, the design control requirements (21 CFR 820.30) of the Quality System regulation should be reviewed as well.
+Content of a Traditional 510(k)
+For information on the content of 510(k) please reference 21 CFR 807.87. For additional information, refer to Content of a 510(k) and the guidance, Electronic Submission Template for Medical Device 510(k) Submissions.
+How to Submit a 510(k)
+All 510(k) submissions, unless exempted, must be submitted as electronic submissions using eSTAR, as noted in the final guidance: Electronic Submission Template for Medical Device 510(k) Submissions.
+Online:
+Send eSTAR or eCopy premarket submissions online through the CDRH Customer Collaboration Portal (CDRH Portal):
+Send and Track Medical Device Premarket Submissions Online: CDRH Portal
+Starting October 1, 2023, all 510(k) submissions unless exempted* must be submitted as electronic submissions using eSTAR.
+*As noted in the final guidance, Electronic Submission Template for Medical Device 510(k) Submissions, all 510(k) submissions including original submissions for Traditional, Special, and Abbreviated 510(k)s, and subsequent Supplements and Amendments and any other subsequent submissions to an original submission, unless exempted in Section VI.A Waivers and Exemptions From Electronic Submission Requirements of the guidance, are required to be submitted as electronic submissions. The electronic submission template, eSTAR, is the only currently available electronic submission template to facilitate the preparation of 510(k) electronic submissions.
+By Mail:
+Note: The FDA only intends to accept 510(k) submissions saved to a form of electronic storage media and mailed to the FDA if they are received by the FDA before October 1, 2023. For more information, see the guidance document, Electronic Submission Template for Medical Device 510(k) Submissions.
+Once the FDA receives a 510(k) submission, we do not return the submission or any copies to you. You should retain a copy of your 510(k) for your records.
+Mail your submission to the current mailing address for CDRH's DCC and a link to CBER's DCC's mailing address are provided on the eCopy Program for Medical Device Submissions webpage.
+We recommend that you send your 510(k) to the FDA by a method that will provide a signed receipt of delivery, such as registered mail with a return receipt or a commercial delivery service.
+You should receive an acknowledgment of receipt from the FDA that includes the assigned 510(k) number.
+The 510(k) Submission Process webpage describes the review process after the submission is received by the FDA.
+Note: The FDA only intends to accept 510(k) submissions saved to a form of electronic storage media and mailed to FDA if they are received by FDA before October 1, 2023. For more information, see the guidance document, Electronic Submission Template for Medical Device 510(k) Submissions.
+User Fees for a Traditional 510(k)
+Traditional, Special, and Abbreviated 510(k)s require the same user fee. Do NOT send the fee with the submission. Information on how to submit the user fee can be found at Medical Device User Fees.
+Resources
+Send and Track Medical Device Premarket Submissions Online: CDRH Portal
+The 510(k) Program: Evaluating Substantial Equivalence in Premarket Notification [510(k)]
+Electronic Submission Template for Medical Device 510(k) Submissions: Guidance for Industry and Food and Drug Administration Staff
+CDRH Learn Module: 510(k) Program
+510(k) Format Tips
+Content of a 510(k)
