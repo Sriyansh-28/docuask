@@ -181,6 +181,8 @@ government service pages.
 Questions checked by hand: **0 of 225**.
 
 The best passage is closer to a question with an answer than to one without in 82% of pairs (74% to 91%). A coin flip gives 50%.
+
+Measured on 25 December 2026.
 <!-- eval:end -->
 
 - **Recall@5**: how often the answer is in the first five passages. The app shows
@@ -210,7 +212,7 @@ Questions checked by hand: **0 of 225**.
 
 The best passage is closer to a question with an answer than to one without in 81% of pairs (70% to 89%). A coin flip gives 50%.
 
-Scored on 25 December 2026.
+Measured on 25 December 2026.
 <!-- final:end -->
 
 **Is search by meaning better than the keyword search it replaced?** On the tuning
@@ -236,7 +238,7 @@ passage of a contract sounds a little like every question about it.
 how often its sources hold up. The replies are saved in `eval/answers/`.
 
 <!-- answers:start -->
-Not measured yet: 94 of 110 questions still have to be asked.
+Not measured yet: 110 of 110 questions still have to be asked.
 <!-- answers:end -->
 
 A quote that is really in the passage doesn't prove that the sentence says the same
@@ -250,8 +252,11 @@ as the quote. Only reading them side by side does, and nobody has done that yet.
 - A passage that answers a question but is not listed as evidence counts as a miss.
 - The first two tables measure search and the limit for refusing, without an LLM.
 
-Run it with `python eval/score.py`. CI runs it on every push and fails if the
-first table is out of date. The questions, the sources and their licences are in
+Run it with `python eval/score.py`. The tables show recorded runs
+([`eval/results/`](./eval/results)). CI fails when the search or the questions changed
+and nobody measured again. On another computer the numbers can differ a little, because
+processors round this shrunken model differently: once, the MRR moved by 0.02 while
+Recall@5 stayed the same. The questions, the sources and their licences are in
 [`eval/`](./eval/README.md).
 
 ## Limits

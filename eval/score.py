@@ -2,7 +2,7 @@
 
     python eval/score.py            # the tuning half
     python eval/score.py --misses   # also list the questions it got wrong
-    python eval/score.py --readme   # also update the table in the README
+    python eval/score.py --readme   # also save it, and update the table in the README
     python eval/score.py --threshold   # how the limit for refusing was chosen
     python eval/score.py --part final
 
@@ -19,6 +19,7 @@ pages of that domain at once.
 import argparse
 import csv
 import hashlib
+import json
 import math
 import os
 import random
@@ -32,6 +33,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 README = HERE.parent / "README.md"
 CACHE = HERE / ".cache"
+RESULTS = HERE / "results"
 sys.path.insert(0, str(HERE.parent / "backend"))
 os.environ["LLM_API_KEY"] = ""  # no LLM calls
 
@@ -147,9 +149,13 @@ def first_hit(ranking: list[int], chunks: list[Chunk], places: list) -> int | No
 class Vectors:
     """A model, with every vector it ever made kept on disk. By default the app's."""
 
-    def __init__(self, name: str = embed.FILES[0][2][:12], load: Callable | None = None) -> None:
+    def __init__(self, name: str | None = None, load: Callable | None = None) -> None:
         if load is None and not embed.available():
             sys.exit("Download the model first: cd backend && python -m app.embed")
+        if name is None:
+            # Also how the model is used changes the vectors, not only the model.
+            code = Path(embed.__file__).read_text(encoding="utf-8")
+            name = hashlib.sha256(code.encode()).hexdigest()[:12]
         CACHE.mkdir(exist_ok=True)
         self.path = CACHE / f"{name}.npz"
         self.load = load or (lambda: embed.Embedder(threads=os.cpu_count() or 1))
@@ -213,6 +219,60 @@ def run(questions: list[Question]) -> list[Result]:
         )
         for question, hits, rank in search(questions)
     ]
+
+
+# --- recorded results -------------------------------------------------------
+#
+# The model is shrunk to 8-bit numbers, and different processors round those a little
+# differently. So a question can move by a place on another computer. The README shows
+# one recorded run, and eval/gate.py judges what a new run on any computer finds.
+
+
+def fingerprint() -> str:
+    """Changes when the search, the refusing or the questions do."""
+    app = Path(embed.__file__).parent
+    files = [app / name for name in ("embed.py", "parsing.py", "answer.py")]
+    # Without the checked column and Excel's line ends, which change no result.
+    questions = [
+        repr((q.id, q.text, q.answerable, q.evidence, q.document, q.part)) for q in load_questions()
+    ]
+    text = "\n".join([path.read_text(encoding="utf-8") for path in files] + questions)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def record(results: list[Result], part: str) -> None:
+    RESULTS.mkdir(exist_ok=True)
+    data = {
+        "date": time.strftime("%d %B %Y"),
+        "fingerprint": fingerprint(),
+        "results": [
+            {
+                "id": r.question.id,
+                "rank": r.rank,
+                "answered": r.answered,
+                "score": round(r.score, 4),
+            }
+            for r in results
+        ],
+    }
+    text = json.dumps(data, indent=1) + "\n"
+    (RESULTS / f"{part}.json").write_text(text, encoding="utf-8", newline="\n")
+
+
+def recorded(part: str, questions: list[Question]) -> tuple[dict, list[Result]]:
+    data = json.loads((RESULTS / f"{part}.json").read_text(encoding="utf-8"))
+    by_id = {q.id: q for q in questions}
+    return data, [
+        Result(by_id[row["id"]], row["rank"], row["answered"], row["score"])
+        for row in data["results"]
+        if row["id"] in by_id  # it may have been dropped since
+    ]
+
+
+def readme_table(part: str) -> str:
+    questions = load_questions()
+    data, results = recorded(part, questions)
+    return f"{report(results, questions, part)}\n\nMeasured on {data['date']}."
 
 
 # --- statistics -------------------------------------------------------------
@@ -329,7 +389,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--part", choices=("tuning", "final"), default="tuning")
     parser.add_argument("--misses", action="store_true", help="list the questions it got wrong")
-    parser.add_argument("--readme", action="store_true", help="update the table in the README")
+    parser.add_argument("--readme", action="store_true", help="save it and update the README")
     parser.add_argument("--threshold", action="store_true", help="compare values for refusing")
     args = parser.parse_args()
     if args.threshold and args.part == "final":
@@ -338,8 +398,6 @@ def main() -> None:
     questions = load_questions()
     results = run([q for q in questions if q.part == args.part])
     table = report(results, questions, args.part)
-    if args.part == "final":
-        table += f"\n\nScored on {time.strftime('%d %B %Y')}."
     print(table)
 
     if args.threshold:
@@ -350,10 +408,11 @@ def main() -> None:
             if r.question.answerable and not (r.rank and r.rank <= K):
                 print(f"  {r.question.id}  rank {r.rank or f'over {MRR_DEPTH}'}  {r.question.text}")
     if args.readme:
+        record(results, args.part)
         text = README.read_text(encoding="utf-8")
-        new = text.replace(readme_block(text, args.part), table)
+        new = text.replace(readme_block(text, args.part), readme_table(args.part))
         README.write_text(new, encoding="utf-8", newline="\n")
-        print("\nREADME.md updated.")
+        print(f"\nSaved to eval/results/{args.part}.json, README.md updated.")
 
 
 if __name__ == "__main__":
