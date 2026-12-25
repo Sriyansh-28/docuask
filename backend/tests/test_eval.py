@@ -113,15 +113,14 @@ def test_report_uses_the_right_questions():
 
 
 def test_a_refusal_is_not_an_answer(monkeypatch):
-    """Phase 4 will add refusals. The scorer already has to notice them."""
+    """The scorer has to notice what the app does."""
     asked = [question(id="x", text="xylophone", answerable=False)]
     monkeypatch.setattr(score, "load_documents", lambda domain: {"a": "Some words here."})
     monkeypatch.setattr(embed, "available", model_is_there)
-    assert [r.answered for r in score.run(asked)] == [True]
-
-    refusal = SimpleNamespace(text="The document does not say.", refused=True, score=0.0)
-    monkeypatch.setattr(score, "answer_question", lambda *_: refusal)
-    assert [r.answered for r in score.run(asked)] == [False]
+    for refused in (True, False):
+        answer = SimpleNamespace(refused=refused)
+        monkeypatch.setattr(score, "answer_question", lambda *_, answer=answer: answer)
+        assert [r.answered for r in score.run(asked)] == [not refused]
 
 
 # --- the README ---

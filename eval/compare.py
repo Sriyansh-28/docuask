@@ -2,7 +2,9 @@
 
     python eval/compare.py            # the table in eval/README.md, about 10 minutes the first time
 
-Needs backend/requirements-dev.txt. It downloads three more models (165 MB) to
+    python eval/compare.py --final    # only the old and the new search, at the end
+
+Needs backend/requirements-dev.txt. The first one downloads three more models (165 MB) to
 eval/.cache and starts a small Postgres. CI doesn't run this.
 """
 
@@ -22,6 +24,8 @@ import score
 from app.parsing import tokenize
 from app.retrieval import KeywordIndex
 
+BEFORE = "BM25 + TF-IDF (before)"
+NOW = "Meaning, bge-small-en-v1.5"
 QUERY = "Represent this sentence for searching relevant passages: "
 HUB = "https://huggingface.co/{}/resolve/{}/"
 # Name, address and exact version, how to pool, what goes before a question and a passage.
@@ -110,23 +114,15 @@ class FullText:
         return result
 
 
-def collections(questions):
-    """The same as in score.run: a contract alone, the other pages together."""
-    for domain in score.DOMAINS:
-        documents = score.load_documents(domain)
-        asked = [q for q in questions if q.domain == domain]
-        if domain == "contracts":
-            for name in sorted({q.document for q in asked}):
-                yield [q for q in asked if q.document == name], {name: documents[name]}
-        else:
-            yield asked, documents
-
-
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    questions = [q for q in score.load_questions() if q.part == "tuning" and q.answerable]
+    # The others were already ruled out. Trying them on the final half as well would
+    # tempt us to pick again.
+    final = "--final" in sys.argv
+    part = "final" if final else "tuning"
+    questions = [q for q in score.load_questions() if q.part == part and q.answerable]
     models = {"bge-small-en-v1.5": score.Vectors()}
-    for config in OTHER_MODELS:
+    for config in () if final else OTHER_MODELS:
         models[config[0]] = score.Vectors(config[0], load=partial(OtherModel, *config))
     ranks: dict[str, dict[str, int | None]] = {}
 
@@ -135,7 +131,7 @@ def main() -> None:
         pixeltable_pgserver.get_server(folder, cleanup_mode="stop") as server,
         psycopg.connect(server.get_uri()) as conn,
     ):
-        for asked, documents in collections(questions):
+        for asked, documents in score.collections(questions):
             chunks = score.make_chunks(documents)
             texts = [c.text for c in chunks]
             words = [tokenize(text) for text in texts]
@@ -151,7 +147,7 @@ def main() -> None:
                 meaning = {n: m @ models[n].question(q.text) for n, m in matrices.items()}
                 best = meaning["bge-small-en-v1.5"]
                 methods = {
-                    "BM25 + TF-IDF (before)": (
+                    BEFORE: (
                         rescale(original.get_scores(tokenize(q.text))) + rescale(cosine)
                     ),
                     "BM25 alone (now the fallback)": keyword,
@@ -162,6 +158,8 @@ def main() -> None:
                 }
                 places = score.find_evidence(q, documents)
                 for name, scores in methods.items():
+                    if final and name not in (BEFORE, NOW):
+                        continue
                     order = np.argsort(-scores, kind="stable")[: score.MRR_DEPTH].tolist()
                     ranks.setdefault(name, {})[q.id] = score.first_hit(order, chunks, places)
             for vectors in models.values():
@@ -175,7 +173,7 @@ def main() -> None:
             if domain in (None, q.domain)
         ]
 
-    before = found("BM25 + TF-IDF (before)")
+    before = found(BEFORE)
     print("\n| Search | Contracts | Devices | Support | All | MRR | Recall@5 against before |")
     print("|---|---|---|---|---|---|---|")
     for name in ranks:

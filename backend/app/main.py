@@ -351,7 +351,10 @@ def _search(workspace_id: UUID | None, document: dict, question: str) -> list[Hi
 
 @app.post("/ask")
 def ask(req: AskRequest, workspace_id: UUID | None = Depends(visitor)) -> dict[str, object]:
-    """Answer a question about one of the visitor's documents, and show the source."""
+    """Answer a question about one of the visitor's documents, or refuse.
+
+    Every sentence of the answer names one of the ``sources``.
+    """
     question = storable(req.question.strip())
     if not question:
         raise HTTPException(status_code=400, detail="Question must not be empty.")
@@ -372,18 +375,37 @@ def ask(req: AskRequest, workspace_id: UUID | None = Depends(visitor)) -> dict[s
     if interaction_id is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
 
-    best = hits[0]
+    # Only the passages that are cited. For a refusal the closest one, so that
+    # the visitor can judge for themselves.
+    cited = sorted({sentence.source for sentence in answer.sentences}) or ([0] if hits else [])
     return {
         "interaction_id": str(interaction_id),
         "document_id": str(document_id),
         "question": question,
         "answer": text,
+        "refused": answer.refused,
         "generated": answer.generated,
-        "source_passage": best.chunk.text,
-        "first_page": best.chunk.first_page,
-        "last_page": best.chunk.last_page,
-        "chunk_index": best.position,
-        "score": None if best.score is None else round(best.score, 4),
+        "sentences": [
+            {"text": storable(sentence.text), "source": cited.index(sentence.source)}
+            for sentence in answer.sentences
+        ],
+        "sources": [
+            {
+                "text": hits[number].chunk.text,
+                "first_page": hits[number].chunk.first_page,
+                "last_page": hits[number].chunk.last_page,
+                "chunk_index": hits[number].position,
+                "score": None if hits[number].score is None else round(hits[number].score, 4),
+                # Start and end of the words that the sentences are based on.
+                "highlights": sorted(
+                    place
+                    for sentence in answer.sentences
+                    if sentence.source == number
+                    for place in sentence.places
+                ),
+            }
+            for number in cited
+        ],
         "latency_ms": latency_ms,
     }
 

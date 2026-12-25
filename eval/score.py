@@ -3,6 +3,7 @@
     python eval/score.py            # the tuning half
     python eval/score.py --misses   # also list the questions it got wrong
     python eval/score.py --readme   # also update the table in the README
+    python eval/score.py --threshold   # how the limit for refusing was chosen
     python eval/score.py --part final
 
 Keep the final half for the end. Looking at it while changing the search would
@@ -23,6 +24,7 @@ import os
 import random
 import re
 import sys
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,6 +44,7 @@ from app.parsing import chunk_document  # noqa: E402
 DOMAINS = ("contracts", "devices", "support")
 K = 5
 MRR_DEPTH = 10
+MAX_LOST = 0.05
 
 
 @dataclass
@@ -172,40 +175,44 @@ class Vectors:
             np.savez(self.path, **self.known)
 
 
-def score_collection(
-    questions: list[Question], documents: dict[str, str], vectors: Vectors
-) -> Iterator[Result]:
-    chunks = make_chunks(documents)
-    matrix = vectors.passages([c.text for c in chunks])
-    for question in questions:
-        # What db.search_by_meaning does in Postgres. A test checks that the two agree.
-        closeness = matrix @ vectors.question(question.text)
-        ranking = np.argsort(-closeness, kind="stable")[:MRR_DEPTH].tolist()
-        hits = [Hit(i, chunks[i], float(closeness[i])) for i in ranking]
-        answer = answer_question(question.text, hits[:PASSAGES])
-        yield Result(
-            question=question,
-            rank=first_hit(ranking, chunks, find_evidence(question, documents)),
-            # The app has no way to refuse yet. When it gets one, it has to say so here.
-            answered=bool(answer.text) and not getattr(answer, "refused", False),
-            score=hits[0].score,
-        )
-
-
-def run(questions: list[Question]) -> list[Result]:
-    results = []
-    vectors = Vectors()
+def collections(questions: list[Question]) -> Iterator[tuple[list[Question], dict[str, str]]]:
+    """Questions, and the documents to search for them: a contract on its own, the
+    pages of the other domains all together."""
     for domain in DOMAINS:
         asked = [q for q in questions if q.domain == domain]
         documents = load_documents(domain)
         if domain == "contracts":
             for name in sorted({q.document for q in asked}):
-                own = [q for q in asked if q.document == name]
-                results += score_collection(own, {name: documents[name]}, vectors)
+                yield [q for q in asked if q.document == name], {name: documents[name]}
         elif asked:
-            results += score_collection(asked, documents, vectors)
+            yield asked, documents
+
+
+def search(questions: list[Question]) -> Iterator[tuple[Question, list[Hit], int | None]]:
+    """Every question, the passages that are found, and the rank of the answer."""
+    vectors = Vectors()
+    for asked, documents in collections(questions):
+        chunks = make_chunks(documents)
+        matrix = vectors.passages([c.text for c in chunks])
+        for question in asked:
+            # What db.search_by_meaning does in Postgres. A test checks that the two agree.
+            closeness = matrix @ vectors.question(question.text)
+            ranking = np.argsort(-closeness, kind="stable")[:MRR_DEPTH].tolist()
+            hits = [Hit(i, chunks[i], float(closeness[i])) for i in ranking]
+            yield question, hits, first_hit(ranking, chunks, find_evidence(question, documents))
     vectors.save()
-    return results
+
+
+def run(questions: list[Question]) -> list[Result]:
+    return [
+        Result(
+            question=question,
+            rank=rank,
+            answered=not answer_question(question.text, hits[:PASSAGES]).refused,
+            score=hits[0].score,
+        )
+        for question, hits, rank in search(questions)
+    ]
 
 
 # --- statistics -------------------------------------------------------------
@@ -250,8 +257,9 @@ def percent(hits: int, n: int) -> str:
 
 def report(results: list[Result], questions: list[Question], part: str) -> str:
     lines = [
-        f"| Domain ({part} half) | Recall@{K} | MRR | Answers when it should refuse |",
-        "|---|---|---|---|",
+        f"| Domain ({part} half) | Recall@{K} | MRR | Answers when it should refuse "
+        "| Refuses when it should answer |",
+        "|---|---|---|---|---|",
     ]
     for domain in DOMAINS:
         yes = [r for r in results if r.question.domain == domain and r.question.answerable]
@@ -262,7 +270,8 @@ def report(results: list[Result], questions: list[Question], part: str) -> str:
         lines.append(
             f"| {domain.capitalize()} | {percent(found, len(yes))} "
             f"| {mean(reciprocal):.2f} ({low:.2f} to {high:.2f}) "
-            f"| {percent(sum(r.answered for r in no), len(no))} |"
+            f"| {percent(sum(r.answered for r in no), len(no))} "
+            f"| {percent(sum(not r.answered for r in yes), len(yes))} |"
         )
     with_answer = [r.score for r in results if r.question.answerable]
     without = [r.score for r in results if not r.question.answerable]
@@ -279,11 +288,40 @@ def report(results: list[Result], questions: list[Question], part: str) -> str:
     return "\n".join(lines)
 
 
-START, END = "<!-- eval:start -->", "<!-- eval:end -->"
+def thresholds(results: list[Result]) -> str:
+    """What each value of MIN_CLOSENESS in backend/app/answer.py would do."""
+    no = [r.score for r in results if not r.question.answerable]
+    yes = [r.score for r in results if r.question.answerable]
+    # Refusing a question whose answer wasn't found anyway does no harm.
+    found = [r.score for r in results if r.question.answerable and r.rank and r.rank <= PASSAGES]
+    lines = [
+        f"| Closeness | Refuses, no answer | Refuses, answer in the first {PASSAGES} "
+        "| Refuses, any with an answer |",
+        "|---|---|---|---|",
+    ]
+    best = 0.0
+    for value in (n / 100 for n in range(58, 75)):
+        lost = sum(score < value for score in found)
+        if lost <= MAX_LOST * len(found):
+            best = value
+        lines.append(
+            f"| {value:.2f} | {sum(s < value for s in no)}/{len(no)} | {lost}/{len(found)} "
+            f"| {sum(s < value for s in yes)}/{len(yes)} |"
+        )
+    lines += ["", f"The highest that loses at most {MAX_LOST:.0%} of the second column: {best:.2f}"]
+    return "\n".join(lines)
 
 
-def readme_block(text: str) -> str:
-    return text.split(START)[1].split(END)[0].strip()
+# The tuning table and the final one each have their own place in the README.
+MARKS = {
+    "tuning": ("<!-- eval:start -->", "<!-- eval:end -->"),
+    "final": ("<!-- final:start -->", "<!-- final:end -->"),
+}
+
+
+def readme_block(text: str, part: str = "tuning") -> str:
+    start, end = MARKS[part]
+    return text.split(start)[1].split(end)[0].strip()
 
 
 def main() -> None:
@@ -292,13 +330,20 @@ def main() -> None:
     parser.add_argument("--part", choices=("tuning", "final"), default="tuning")
     parser.add_argument("--misses", action="store_true", help="list the questions it got wrong")
     parser.add_argument("--readme", action="store_true", help="update the table in the README")
+    parser.add_argument("--threshold", action="store_true", help="compare values for refusing")
     args = parser.parse_args()
+    if args.threshold and args.part == "final":
+        parser.error("choose the threshold on the tuning half only")
 
     questions = load_questions()
     results = run([q for q in questions if q.part == args.part])
     table = report(results, questions, args.part)
+    if args.part == "final":
+        table += f"\n\nScored on {time.strftime('%d %B %Y')}."
     print(table)
 
+    if args.threshold:
+        print(f"\n{thresholds(results)}")
     if args.misses:
         print("\nThe answer is not in the first five passages:")
         for r in results:
@@ -306,7 +351,7 @@ def main() -> None:
                 print(f"  {r.question.id}  rank {r.rank or f'over {MRR_DEPTH}'}  {r.question.text}")
     if args.readme:
         text = README.read_text(encoding="utf-8")
-        new = text.replace(readme_block(text), table)
+        new = text.replace(readme_block(text, args.part), table)
         README.write_text(new, encoding="utf-8", newline="\n")
         print("\nREADME.md updated.")
 

@@ -80,7 +80,7 @@ def test_keywords_until_it_is_prepared_and_then_meaning(model, by_hand):
     state = alice.http.get(f"/documents/{document}").json()
     assert (state["search"], state["prepared_chunks"]) == ("preparing", 0)
     first = alice.ask(document.hex, "How long is the warranty?").json()
-    assert first["score"] is None and document in cache
+    assert first["sources"][0]["score"] is None and document in cache
 
     while prepare_batch(alice.workspace, document):
         pass
@@ -90,8 +90,8 @@ def test_keywords_until_it_is_prepared_and_then_meaning(model, by_hand):
 
     # "warranty" isn't in the text. Only the meaning leads to "guaranteed".
     answer = alice.ask(alice.document, "warranty").json()
-    assert "two years" in answer["source_passage"]
-    assert 0 < answer["score"] <= 1
+    assert "two years" in answer["sources"][0]["text"]
+    assert 0 < answer["sources"][0]["score"] <= 1
 
 
 def test_the_background_job_finishes_by_itself(model):
@@ -223,7 +223,7 @@ def test_the_real_model_understands_other_words(real_model):
     )
     wait_until_prepared(alice, alice.document)
     reply = alice.ask(alice.document, "Can a teenager have the operation?").json()
-    assert "under 18" in reply["source_passage"]
+    assert "under 18" in reply["sources"][0]["text"]
 
 
 @needs_model
