@@ -147,9 +147,13 @@ def first_hit(ranking: list[int], chunks: list[Chunk], places: list) -> int | No
 class Vectors:
     """A model, with every vector it ever made kept on disk. By default the app's."""
 
-    def __init__(self, name: str = embed.FILES[0][2][:12], load: Callable | None = None) -> None:
+    def __init__(self, name: str | None = None, load: Callable | None = None) -> None:
         if load is None and not embed.available():
             sys.exit("Download the model first: cd backend && python -m app.embed")
+        if name is None:
+            # Also how the model is used changes the vectors, not only the model.
+            code = Path(embed.__file__).read_text(encoding="utf-8")
+            name = hashlib.sha256(code.encode()).hexdigest()[:12]
         CACHE.mkdir(exist_ok=True)
         self.path = CACHE / f"{name}.npz"
         self.load = load or (lambda: embed.Embedder(threads=os.cpu_count() or 1))

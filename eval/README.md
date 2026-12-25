@@ -51,6 +51,13 @@ table again.
   final half (`python eval/compare.py --final`) the gain is +7% (-3% to +18%), from 76%
   to 83%. It points the same way, but it is not proven there.
 
+## The gate
+
+`python eval/gate.py` fails when the search got worse than in `baseline.json` by more
+than the noise. CI runs it on every push. If a change is worth a loss, run it with
+`--save` and explain why in the pull request. The changed file shows which questions were
+lost.
+
 ## Answers from a real LLM
 
 `answers.py` asks a real LLM and saves every reply in `answers/`. The replies can then

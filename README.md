@@ -93,8 +93,8 @@ The suite runs against a real Postgres. It covers what one visitor can see of
 another, search by meaning and its background job, uploads that work and uploads that fail, documents in other languages,
 retrieval and `/ask`, the LLM call (against a local stand-in, because CI has no
 key), `/feedback`, `/stats`, and the limits. CI runs all of this on every push. It then starts the container with 512 MB of memory and runs
-[`scripts/smoke.py`](./scripts/smoke.py) against it, and measures the memory table
-below.
+[`scripts/smoke.py`](./scripts/smoke.py) against it, measures the memory table below,
+and runs the [quality gate](#answer-quality).
 
 ## API
 
@@ -251,7 +251,15 @@ as the quote. Only reading them side by side does, and nobody has done that yet.
 - The first two tables measure search and the limit for refusing, without an LLM.
 
 Run it with `python eval/score.py`. CI runs it on every push and fails if the
-first table is out of date. The questions, the sources and their licences are in
+first table is out of date.
+
+**The gate.** `python eval/gate.py` compares the 91 tuning questions with
+[`eval/baseline.json`](./eval/baseline.json), one by one. CI fails when more of them
+were lost than chance explains. With nothing won, that is from five lost questions on.
+A smaller drop passes, because 91 questions can't tell it from noise. The baseline only
+changes when somebody saves a new one, so small drops add up until the gate closes. It
+needs no LLM.
+ The questions, the sources and their licences are in
 [`eval/`](./eval/README.md).
 
 ## Limits
@@ -315,7 +323,7 @@ docuask/
   Dockerfile            # single-image build (frontend + API)
   render.yaml           # free deployment on Render
   docker-compose.yml    # the same container on your machine
-  .github/workflows/    # CI: tests, frontend build, container check
+  .github/workflows/    # CI: tests, quality gate, frontend build, container check
 ```
 
 ## Tech stack

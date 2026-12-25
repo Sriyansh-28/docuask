@@ -27,6 +27,7 @@ Upload a document, ask questions, get answers with the source passage. This file
 - Search model: `cd backend && python -m app.embed` (once, 34 MB)
 - Search quality: `python eval/score.py` (add `--readme` to update the table in the README)
 - Real LLM answers: `python eval/answers.py --part final` (needs `LLM_API_KEY`, resumes the next day)
+- Quality gate: `python eval/gate.py` (add `--save` to accept the result as the new baseline)
 - Smoke test: `python scripts/smoke.py <url>` (add `--fill` to push the memory limits)
 - Memory: `cd backend && python ../scripts/memory.py` (Linux only, needs `DATABASE_URL`)
 - Frontend: `cd frontend && npm ci && npm run build`
@@ -62,7 +63,7 @@ Done when tests prove workspace A can't read, search or delete B's data, includi
 
 **4. Answers that can be checked.** *Built. Citation correctness is not measured yet: that needs a Groq key, see `eval/README.md`.* Every sentence cites a passage. The server checks that the passage was really retrieved, and refuses when the evidence is weak. Pick the refusal threshold on the tuning part only. Report citation correctness and refusal rate on the final part.
 
-**5. Quality gate.** CI runs the search eval on every push and fails if recall@5 drops by more than the noise. It makes no LLM calls: free quotas are far too small. Groq's free plan allowed 100 requests a day per model when checked on 23 December 2026, so answer-quality runs are recorded to a file, resume the next day, and are done by hand.
+**5. Quality gate.** *Built: `eval/gate.py`, a job of its own in CI.* CI runs the search eval on every push and fails if recall@5 drops by more than the noise. It makes no LLM calls: free quotas are far too small. Groq's free plan allowed 100 requests a day per model when checked on 23 December 2026, so answer-quality runs are recorded to a file, resume the next day, and are done by hand.
 
 ## Later
 
